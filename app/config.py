@@ -98,8 +98,8 @@ class Config:
             "max_overflow": _int("DB_MAX_OVERFLOW", 5),
             "pool_timeout": _int("DB_POOL_TIMEOUT", 10),
             "pool_recycle": _int("DB_POOL_RECYCLE_SECONDS", 240),
-            # prepare_threshold=0 keeps psycopg3 compatible with Neon/PgBouncer transaction pooling.
-            "connect_args": {"connect_timeout": _int("DB_CONNECT_TIMEOUT", 5), "prepare_threshold": 0},
+            # prepare_threshold=None disables server-side prepared statements for Neon/PgBouncer transaction pooling.
+            "connect_args": {"connect_timeout": _int("DB_CONNECT_TIMEOUT", 5), "prepare_threshold": None},
         }
         if not SQLALCHEMY_DATABASE_URI.startswith("sqlite")
         else {}
