@@ -1,65 +1,26 @@
-# Deploying a New Salon (One Template Repo, Zero Shared Data)
+# Deploy Guide (One Template Repo for Every Salon)
 
-Every salon uses **this exact repository and branch (`main`)** with zero code edits. Salons differ **only** by environment variables, database, Redis instance, and secrets.
+Every salon uses **this exact repo and branch (`main`)**. Salons differ **only** by environment variables, Neon database, Upstash Redis, and secrets.
 
----
-
-## 1. Provision Isolated Resources
-For each new salon (replace `<slug>` with e.g. `sharp-studio`):
-1. **Database**: Create a **new empty Neon PostgreSQL database** (never reuse another salon's DB or the `loyaltyflow-admin` registry DB). Copy its pooled connection string (`DATABASE_URL`).
-2. **Redis**: Create a **new Upstash Redis database** (copy `REDIS_URL`, `rediss://...`).
-3. **Email (OTP only)**: Use a verified sender in Brevo (`BREVO_API_KEY`, `BREVO_SENDER_EMAIL`). Leave `EMAIL_REMINDERS_ENABLED=false` and `MONTHLY_EMAIL_ENABLED=false` so reminders stay on Updates Inbox + Web Push.
-
-## 2. Generate Fresh Secrets & Local Env File
-Create `.env.<slug>.local` (git-ignored by `.env.*`) and generate **brand-new** secrets for this salon:
-```powershell
-python -c "import base64, secrets; [print(f'{k}={secrets.token_urlsafe(32)}') for k in ['SECRET_KEY','JWT_SECRET_KEY','ADMIN_CONTROL_SECRET','CRON_SECRET','OPT_OUT_WEBHOOK_SECRET']]; print('BACKUP_ENCRYPTION_KEY=' + base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
-flask --app run.py generate-vapid-keys
-```
-Fill in `SALON_NAME`, `SALON_SLUG`, `HOST_ADMIN_ORIGIN`, `DATABASE_URL`, `REDIS_URL`, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `VAPID_SUBJECT=mailto:<sender>`, plus temporary local `SEED_OWNER_EMAIL` and `SEED_OWNER_PASSWORD`.
-
-## 3. Migrate & Seed the New Database (Before First Deploy)
-With `.env.<slug>.local` loaded in your shell:
-```powershell
-flask --app migrate.py db upgrade
-flask --app migrate.py seed
-```
-Verify no errors and record `SALON_ID` printed by `seed`. Never upload `SEED_*` variables to Vercel.
-
-## 4. Create 3 Vercel Projects (Same Repo, Branch `main`)
-1. **`loyaltyflow-<slug>-api`** — Root Directory: `.`, Framework Preset: **Flask**, Region: `sin1`.
-   - Upload all Production env vars from `.env.<slug>.local` **excluding `SEED_*`** (see `.env.example`). Include a temporary HTTPS `FRONTEND_ORIGINS` value so the first boot passes validation.
-   - Deploy and confirm `https://<api>.vercel.app/ready` returns `200` with `"database":"ok"` and `"cache":"redis"`.
-2. **`loyaltyflow-<slug>`** (customer) — Root Directory: `apps/customer`, Framework Preset: **Next.js**.
-   - Set Production env var: `API_PROXY_URL=https://<api>.vercel.app`.
-   - Deploy.
-3. **`loyaltyflow-<slug>-owner`** (owner) — Root Directory: `apps/owner`, Framework Preset: **Next.js**.
-   - Set Production env var: `API_PROXY_URL=https://<api>.vercel.app`.
-   - Deploy.
-
-## 5. Wire Final URLs on the API & Redeploy
-On `loyaltyflow-<slug>-api` (Production), set:
-- `FRONTEND_ORIGINS=https://<customer>.vercel.app,https://<owner>.vercel.app`
-- `PUBLIC_CUSTOMER_BASE_URL=https://<customer>.vercel.app`
-- `PUBLIC_OWNER_BASE_URL=https://<owner>.vercel.app`
-- `PUBLIC_API_BASE_URL=https://<api>.vercel.app`
-
-Redeploy `loyaltyflow-<slug>-api`. Verify `/ready`, `/api/public/status` through both frontends, and both home pages return HTTP `200`.
-
-## 6. Onboard in Control Plane
-In `loyaltyflow-admin`:
-1. Confirm `ALLOWED_SALON_HOST_SUFFIXES` includes `.vercel.app`.
-2. Click **+ Onboard Salon** and enter `display_name`, `slug`, `base_url` (`https://<api>.vercel.app`, no trailing slash), and this salon's `ADMIN_CONTROL_SECRET`.
-
----
-
-## Running New Migrations on EVERY Salon Database
-**Always migrate ALL salon databases BEFORE pushing code that depends on new columns or tables:**
-1. Keep a local git-ignored `.env.<slug>.local` for each salon (or pull `DATABASE_URL` from a secure vault).
-2. For **each** salon one by one:
+## Add a New Salon
+1. Create a **new empty Neon PostgreSQL database** and a **new Upstash Redis database**.
+2. Run:
    ```powershell
-   # Load that salon's DATABASE_URL into your current PowerShell session, then:
-   flask --app migrate.py db current     # confirm expected revision
-   flask --app migrate.py db upgrade     # apply new migration (never drop/reset!)
+   .\scripts\new-salon.ps1 -Name "Salon Name" -Slug "salon-slug" -DryRun   # preview plan
+   .\scripts\new-salon.ps1 -Name "Salon Name" -Slug "salon-slug"           # deploy
    ```
-3. Only **after every salon database succeeds**, push the new code to `main` (Vercel will auto-deploy all connected salon projects together).
+   The script prompts (hidden) for Vercel token, Neon URL, Redis URL, Brevo key/sender, and owner email/password; generates all other secrets (including VAPID & backup keys); saves them to git-ignored `.env.<slug>.local`; refuses non-empty DBs; runs `db upgrade` + `seed`; creates/deploys all 3 Vercel projects; checks `/ready` + both sites; and prints the 3 live URLs. Safe to re-run after a failure.
+3. Open your admin dashboard (`HOST_ADMIN_ORIGIN`) → **+ Onboard Salon**, enter `display_name`, `slug`, `base_url` (API URL, no trailing slash), and `ADMIN_CONTROL_SECRET` from `.env.<slug>.local`. (Ensure `ALLOWED_SALON_HOST_SUFFIXES` includes `.vercel.app`.)
+4. Smoke test **one signup** with a 6-digit email OTP code on the customer site and verify the Bronze card appears.
+
+## Migrate Every Salon Database (Before Pushing Schema Changes)
+Always migrate **every** salon database **before** pushing code that relies on a schema change:
+```powershell
+# Repeat for each salon's .env.<slug>.local (never drop/reset data):
+Get-Content .env.<slug>.local | ForEach-Object {
+  if ($_ -match '^([^#=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($matches[1].Trim(), $matches[2].Trim(), 'Process') }
+}
+.\.venv\Scripts\flask.exe --app migrate.py db current
+.\.venv\Scripts\flask.exe --app migrate.py db upgrade
+```
+Only push to `main` after every salon database upgrades cleanly.
