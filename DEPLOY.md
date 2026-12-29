@@ -2,16 +2,29 @@
 
 Every salon uses **this exact repo and branch (`main`)**. Salons differ **only** by environment variables, Neon database, Upstash Redis, and secrets.
 
-## Add a New Salon
+## Add a New Salon (1 Command)
 1. Create a **new empty Neon PostgreSQL database** and a **new Upstash Redis database**.
-2. Run:
+2. Optionally set `$env:VERCEL_TOKEN` (and `$env:VERCEL_TEAM_ID` for teams) so you don't have to paste your token for each salon.
+3. Run the interactive wizard (auto-generates the slug, keeps saved values on re-run, optionally configures separate SMS keys):
    ```powershell
-   .\scripts\new-salon.ps1 -Name "Salon Name" -Slug "salon-slug" -DryRun   # preview plan
-   .\scripts\new-salon.ps1 -Name "Salon Name" -Slug "salon-slug"           # deploy
+   .\scripts\new-salon.ps1
    ```
-   The script prompts (hidden) for Vercel token, Neon URL, Redis URL, Brevo key/sender, and owner email/password; generates all other secrets (including VAPID & backup keys); saves them to git-ignored `.env.<slug>.local`; refuses non-empty DBs; runs `db upgrade` + `seed`; creates/deploys all 3 Vercel projects; checks `/ready` + both sites; and prints the 3 live URLs. Safe to re-run after a failure.
-3. Open your admin dashboard (`HOST_ADMIN_ORIGIN`) → **+ Onboard Salon**, enter `display_name`, `slug`, `base_url` (API URL, no trailing slash), and `ADMIN_CONTROL_SECRET` from `.env.<slug>.local`. (Ensure `ALLOWED_SALON_HOST_SUFFIXES` includes `.vercel.app`.)
-4. Smoke test **one signup** with a 6-digit email OTP code on the customer site and verify the Bronze card appears.
+   Or pass flags directly:
+   ```powershell
+   .\scripts\new-salon.ps1 -Name "Salon Name" -Slug "salon-slug" -DryRun
+   .\scripts\new-salon.ps1 -Name "Salon Name" -Slug "salon-slug"
+   ```
+4. At the end, open your Admin portal (`HOST_ADMIN_ORIGIN`) → **Onboard Isolated Salon** and paste:
+   - **Display Name**, **Slug**, and **Base URL = the `-api` URL** (no trailing slash — NOT `-owner`)
+   - **Admin Secret** = `ADMIN_CONTROL_SECRET` from git-ignored `.env.<slug>.local`
+5. Smoke test one customer email OTP signup and one QR scan.
+
+## Add or Change Separate SMS Keys for Any Salon
+Each salon has its own isolated API project (`loyaltyflow-<slug>-api`). Supported providers: `twilio`, `brevo`, or `webhook`.
+```powershell
+.\scripts\new-salon.ps1 -Slug "trend-salon" -SmsOnly
+```
+Then turn on **Also send reminders by SMS (optional)** in Owner Settings.
 
 ## Migrate Every Salon Database (Before Pushing Schema Changes)
 Always migrate **every** salon database **before** pushing code that relies on a schema change:

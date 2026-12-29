@@ -1,26 +1,22 @@
 ﻿<#
 .SYNOPSIS
-  Provision one isolated LoyaltyFlow salon (own Neon DB, Upstash Redis, secrets, 3 Vercel projects).
+  Simple one-command wizard to add a new isolated LoyaltyFlow salon (or update a salon's SMS keys).
 .EXAMPLE
+  .\scripts\new-salon.ps1
   .\scripts\new-salon.ps1 -Name "Sharp Studio" -Slug "sharp-studio" -DryRun
-  .\scripts\new-salon.ps1 -Name "Sharp Studio" -Slug "sharp-studio"
+  .\scripts\new-salon.ps1 -Slug "trend-salon" -SmsOnly
 #>
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory = $true)]
-  [ValidateLength(2, 120)]
-  [string]$Name,
-
-  [Parameter(Mandatory = $true)]
-  [ValidatePattern('^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$')]
-  [string]$Slug,
-
+  [string]$Name = "",
+  [string]$Slug = "",
   [string]$Repo = "rohith-talari/loyaltyflow",
   [string]$Branch = "main",
   [string]$AdminOrigin = "https://loyaltyflow-admin.vercel.app",
   [string]$Region = "sin1",
   [string]$Timezone = "Asia/Kolkata",
-  [string]$TeamId = "",
+  [string]$TeamId = $env:VERCEL_TEAM_ID,
+  [switch]$SmsOnly,
   [switch]$DryRun
 )
 
@@ -28,60 +24,31 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Set-Location $RepoRoot
 
-$AdminOrigin = $AdminOrigin.Trim().TrimEnd("/")
-if ($AdminOrigin -notmatch '^https://[^/]+$') {
-  throw "AdminOrigin must be an exact https:// origin with no trailing slash."
+function ConvertTo-SalonSlug([string]$Raw) {
+  $s = $Raw.ToLowerInvariant() -replace '[^a-z0-9]+', '-'
+  $s = $s.Trim('-')
+  if ($s.Length -gt 58) { $s = $s.Substring(0, 58).Trim('-') }
+  return $s
 }
 
-$EnvFileName = ".env.$Slug.local"
-$EnvFilePath = Join-Path $RepoRoot $EnvFileName
-$ApiProject  = "loyaltyflow-$Slug-api"
-$CustProject = "loyaltyflow-$Slug"
-$OwnProject  = "loyaltyflow-$Slug-owner"
-
-# Ensure git ignores the salon env file before ever writing secrets.
-$null = git check-ignore -q $EnvFileName 2>$null
-if ($LASTEXITCODE -ne 0) {
-  throw "Refusing to continue: $EnvFileName is NOT ignored by .gitignore."
-}
-
-# Pick Python binary (prefer local .venv).
-$VenvPython = Join-Path $RepoRoot ".venv\Scripts\python.exe"
-$PythonBin = if (Test-Path $VenvPython) { $VenvPython } elseif (Get-Command python -ErrorAction SilentlyContinue) { (Get-Command python).Source } else { "" }
-if (-not $PythonBin) {
-  throw "Python 3.12+ not found on PATH and .venv is missing."
-}
-
-if ($DryRun) {
-  Write-Host "DRY RUN OK — no files written, no DB/Vercel changes made."
-  Write-Host "  Salon:            $Name ($Slug)"
-  Write-Host "  Repo / Branch:    $Repo ($Branch)"
-  Write-Host "  Admin Origin:     $AdminOrigin"
-  Write-Host "  Region:           $Region"
-  Write-Host "  Env File:         $EnvFileName (git-ignored: YES)"
-  Write-Host "  Python:           $PythonBin"
-  Write-Host "  Vercel Projects:"
-  Write-Host "    1. $ApiProject (root: ., preset: flask)"
-  Write-Host "    2. $CustProject (root: apps/customer, preset: nextjs)"
-  Write-Host "    3. $OwnProject (root: apps/owner, preset: nextjs)"
-  Write-Host "  Steps on real run:"
-  Write-Host "    1. Hidden prompts: Vercel token, Neon DB URL, Redis URL, Brevo key/sender, owner email/password"
-  Write-Host "    2. Generate unique secrets + VAPID + Fernet backup key (reuses existing $EnvFileName on re-run)"
-  Write-Host "    3. Verify DB is empty (refuse if salons already has rows), run db upgrade + seed"
-  Write-Host "    4. Create/reuse 3 Vercel projects, upload non-SEED env vars, deploy API, check /ready"
-  Write-Host "    5. Set API_PROXY_URL on both frontends, deploy, wire FRONTEND_ORIGINS/PUBLIC_* on API, redeploy"
-  Write-Host "    6. Probe /ready and both sites; print only the 3 live URLs"
-  exit 0
-}
-
-function Read-HiddenText([string]$Prompt) {
-  $sec = Read-Host -Prompt $Prompt -AsSecureString
+function Read-HiddenText([string]$Prompt, [string]$ExistingValue = "", [switch]$Optional) {
+  $hint = if ($ExistingValue) { " [Enter = keep saved]" } elseif ($Optional) { " [Enter = skip]" } else { "" }
+  $sec = Read-Host -Prompt "$Prompt$hint" -AsSecureString
   $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
   try {
-    return ([Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)).Trim()
+    $val = ([Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)).Trim()
   } finally {
     [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
   }
+  if (-not $val -and $ExistingValue) { return $ExistingValue }
+  return $val
+}
+
+function Read-PlainDefault([string]$Prompt, [string]$DefaultValue = "") {
+  $suffix = if ($DefaultValue) { " [$DefaultValue]" } else { "" }
+  $val = (Read-Host -Prompt "$Prompt$suffix").Trim()
+  if (-not $val) { return $DefaultValue }
+  return $val
 }
 
 function Load-EnvMap([string]$Path) {
@@ -139,8 +106,7 @@ function Wait-VercelDeployment([string]$DeploymentId, [string]$Token, [string]$L
 
 function Get-OrCreateVercelProject([string]$ProjectName, [string]$RootDir, [string]$Framework, [string]$Token) {
   try {
-    $existing = Invoke-VercelApi -Method GET -Path "/v9/projects/$ProjectName" -Token $Token
-    return $existing
+    return Invoke-VercelApi -Method GET -Path "/v9/projects/$ProjectName" -Token $Token
   } catch {
     # Not found -> create linked to GitHub repo
   }
@@ -187,18 +153,188 @@ function New-ProdDeployment([string]$ProjectId, [string]$ProjectName, [string]$T
   return Invoke-VercelApi -Method POST -Path "/v13/deployments?forceNew=1" -Body $body -Token $Token
 }
 
-# 1. Hidden prompts (only required values)
-$VercelToken = Read-HiddenText "Vercel API token"
-$DatabaseUrl = Read-HiddenText "New Neon DATABASE_URL"
-$RedisUrl    = Read-HiddenText "New Upstash REDIS_URL"
-$BrevoKey    = Read-HiddenText "Brevo API key (BREVO_API_KEY)"
-$BrevoSender = Read-HiddenText "Brevo verified sender email (BREVO_SENDER_EMAIL)"
-$OwnerEmail  = Read-HiddenText "Owner login email (SEED_OWNER_EMAIL)"
-$OwnerPass   = Read-HiddenText "Owner password (min 10 chars, SEED_OWNER_PASSWORD)"
+function Prompt-SmsConfig($Map, [string]$SalonName) {
+  $current = if ($Map.Contains("SMS_PROVIDER")) { $Map["SMS_PROVIDER"] } else { "" }
+  $defaultChoice = if ($current) { $current } else { "skip" }
+  $provider = (Read-PlainDefault "SMS provider for this salon (twilio / brevo / webhook / skip)" $defaultChoice).ToLowerInvariant()
+  if ($provider -in @("skip", "none", "")) { return @() }
+  if ($provider -notin @("twilio", "brevo", "webhook")) {
+    throw "Unsupported SMS provider '$provider'. Use twilio, brevo, webhook, or skip."
+  }
+
+  $changed = @("SMS_PROVIDER", "DEFAULT_SMS_COUNTRY_CODE")
+  $Map["SMS_PROVIDER"] = $provider
+  $ccDefault = if ($Map.Contains("DEFAULT_SMS_COUNTRY_CODE") -and $Map["DEFAULT_SMS_COUNTRY_CODE"]) { $Map["DEFAULT_SMS_COUNTRY_CODE"] } else { "+91" }
+  $Map["DEFAULT_SMS_COUNTRY_CODE"] = Read-PlainDefault "Default country code" $ccDefault
+
+  if ($provider -eq "twilio") {
+    $sid = Read-HiddenText "Twilio Account SID (separate per salon or subaccount)" ($Map["TWILIO_ACCOUNT_SID"])
+    $tok = Read-HiddenText "Twilio Auth Token" ($Map["TWILIO_AUTH_TOKEN"])
+    $frm = Read-PlainDefault "Twilio From Number (e.g. +14155550123)" ($Map["TWILIO_FROM_NUMBER"])
+    if (-not $sid -or -not $tok -or -not $frm) { throw "Twilio requires Account SID, Auth Token, and From Number." }
+    $Map["TWILIO_ACCOUNT_SID"] = $sid
+    $Map["TWILIO_AUTH_TOKEN"]  = $tok
+    $Map["TWILIO_FROM_NUMBER"] = $frm
+    $changed += @("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER")
+  } elseif ($provider -eq "brevo") {
+    $senderDefault = ($SalonName -replace '[^A-Za-z0-9]', '')
+    if ($senderDefault.Length -gt 11) { $senderDefault = $senderDefault.Substring(0, 11) }
+    if (-not $senderDefault) { $senderDefault = "LoyaltyFlow" }
+    if ($Map.Contains("BREVO_SMS_SENDER") -and $Map["BREVO_SMS_SENDER"]) { $senderDefault = $Map["BREVO_SMS_SENDER"] }
+    $Map["BREVO_SMS_ENABLED"] = "true"
+    $Map["BREVO_SMS_SENDER"]  = Read-PlainDefault "Brevo SMS Sender ID (max 11 alphanumeric chars)" $senderDefault
+    $changed += @("BREVO_SMS_ENABLED", "BREVO_SMS_SENDER")
+    if (-not $Map.Contains("BREVO_API_KEY") -or -not $Map["BREVO_API_KEY"]) {
+      $bk = Read-HiddenText "Brevo API key (BREVO_API_KEY)"
+      if (-not $bk) { throw "Brevo SMS requires BREVO_API_KEY." }
+      $Map["BREVO_API_KEY"] = $bk
+      $changed += "BREVO_API_KEY"
+    }
+  } elseif ($provider -eq "webhook") {
+    $url = Read-HiddenText "SMS Webhook URL (https://...)" ($Map["SMS_WEBHOOK_URL"])
+    $tok = Read-HiddenText "SMS Webhook Bearer Token" ($Map["SMS_WEBHOOK_TOKEN"]) -Optional
+    if (-not $url) { throw "Webhook SMS requires SMS_WEBHOOK_URL." }
+    $Map["SMS_WEBHOOK_URL"] = $url
+    $changed += "SMS_WEBHOOK_URL"
+    if ($tok) {
+      $Map["SMS_WEBHOOK_TOKEN"] = $tok
+      $changed += "SMS_WEBHOOK_TOKEN"
+    }
+  }
+  return $changed
+}
+
+# Interactive friendly defaults when -Name / -Slug are omitted
+if (-not $SmsOnly -and -not $Name) {
+  $Name = (Read-Host -Prompt "Salon name (e.g. Sharp Studio)").Trim()
+}
+if (-not $Slug) {
+  $suggested = if ($Name) { ConvertTo-SalonSlug $Name } else { "" }
+  $Slug = Read-PlainDefault "Salon slug (lowercase letters, numbers, hyphens)" $suggested
+}
+if (-not $SmsOnly -and ($Name.Length -lt 2 -or $Name.Length -gt 120)) {
+  throw "Salon name must be 2-120 characters."
+}
+if ($Slug -notmatch '^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$') {
+  throw "Slug '$Slug' is invalid. Use lowercase letters, numbers, and hyphens only."
+}
+
+$AdminOrigin = $AdminOrigin.Trim().TrimEnd("/")
+if ($AdminOrigin -notmatch '^https://[^/]+$') {
+  throw "AdminOrigin must be an exact https:// origin with no trailing slash."
+}
+
+$EnvFileName = ".env.$Slug.local"
+$EnvFilePath = Join-Path $RepoRoot $EnvFileName
+$ApiProject  = "loyaltyflow-$Slug-api"
+$CustProject = "loyaltyflow-$Slug"
+$OwnProject  = "loyaltyflow-$Slug-owner"
+
+# Ensure git ignores the salon env file before ever writing secrets.
+$null = git check-ignore -q $EnvFileName 2>$null
+if ($LASTEXITCODE -ne 0) {
+  throw "Refusing to continue: $EnvFileName is NOT ignored by .gitignore."
+}
+
+if ($DryRun) {
+  Write-Host "DRY RUN OK — no files written, no DB/Vercel changes made."
+  Write-Host "  Mode:             $(if ($SmsOnly) { 'SMS-only update' } else { 'New salon wizard' })"
+  Write-Host "  Salon:            $(if ($Name) { "$Name ($Slug)" } else { $Slug })"
+  Write-Host "  Repo / Branch:    $Repo ($Branch)"
+  Write-Host "  Admin Origin:     $AdminOrigin"
+  Write-Host "  Region:           $Region"
+  Write-Host "  Env File:         $EnvFileName (git-ignored: YES)"
+  if ($SmsOnly) {
+    Write-Host "  Action:           Prompt for SMS provider (twilio/brevo/webhook), save to $EnvFileName, upsert to $ApiProject, redeploy API"
+  } else {
+    Write-Host "  Vercel Projects:"
+    Write-Host "    1. $ApiProject (root: ., preset: flask)"
+    Write-Host "    2. $CustProject (root: apps/customer, preset: nextjs)"
+    Write-Host "    3. $OwnProject (root: apps/owner, preset: nextjs)"
+    Write-Host "  Notes:"
+    Write-Host "    - Reuses saved values from $EnvFileName on re-run (press Enter to keep)."
+    Write-Host "    - Reuses `$env:VERCEL_TOKEN and `$env:VERCEL_TEAM_ID if set."
+    Write-Host "    - Optional per-salon SMS setup built in (twilio / brevo / webhook / skip)."
+    Write-Host "    - Prints exact copy-paste Admin Dashboard onboarding fields at the end."
+  }
+  exit 0
+}
+
+# SMS-only update mode for any existing salon
+if ($SmsOnly) {
+  if (-not (Test-Path $EnvFilePath)) {
+    throw "Env file $EnvFileName not found. Create the salon first or verify the slug."
+  }
+  $EnvMap = Load-EnvMap $EnvFilePath
+  $VercelToken = if ($env:VERCEL_TOKEN) { $env:VERCEL_TOKEN.Trim() } else { Read-HiddenText "Vercel API token" }
+  if (-not $VercelToken) { throw "Vercel API token is required." }
+  $salonLabel = if ($EnvMap.Contains("SALON_NAME") -and $EnvMap["SALON_NAME"]) { $EnvMap["SALON_NAME"] } else { $Slug }
+  $changedKeys = @(Prompt-SmsConfig -Map $EnvMap -SalonName $salonLabel)
+  if ($changedKeys.Count -eq 0) {
+    Write-Host "No SMS changes made."
+    exit 0
+  }
+  Save-EnvMap -Path $EnvFilePath -Map $EnvMap
+  $ApiProjObj = Invoke-VercelApi -Method GET -Path "/v9/projects/$ApiProject" -Token $VercelToken
+  foreach ($k in $changedKeys) {
+    Set-VercelProdEnv -ProjectId $ApiProjObj.id -Key $k -Value $EnvMap[$k] -Type "sensitive" -Token $VercelToken
+  }
+  $ApiDep = Wait-VercelDeployment -DeploymentId (New-ProdDeployment -ProjectId $ApiProjObj.id -ProjectName $ApiProject -Token $VercelToken).id -Token $VercelToken -Label "API-SMS"
+  $ApiUrl = Get-ProdAliasUrl -Deployment $ApiDep -FallbackName $ApiProject
+  Write-Host "SMS updated ($($EnvMap['SMS_PROVIDER'])) and deployed on $ApiUrl"
+  Write-Host "Saved locally (git-ignored): $EnvFileName"
+  Write-Host "Next: turn on 'Also send reminders by SMS' in Owner Settings."
+  exit 0
+}
+
+# Pick Python binary (prefer local .venv).
+$VenvPython = Join-Path $RepoRoot ".venv\Scripts\python.exe"
+$PythonBin = if (Test-Path $VenvPython) { $VenvPython } elseif (Get-Command python -ErrorAction SilentlyContinue) { (Get-Command python).Source } else { "" }
+if (-not $PythonBin) {
+  throw "Python 3.12+ not found on PATH and .venv is missing."
+}
+
+# 1. Load existing env file first so re-runs keep saved values on Enter
+$EnvMap = Load-EnvMap $EnvFilePath
+$VercelToken = if ($env:VERCEL_TOKEN) { $env:VERCEL_TOKEN.Trim() } else { Read-HiddenText "Vercel API token" }
+$DatabaseUrl = Read-HiddenText "New Neon DATABASE_URL" ($EnvMap["DATABASE_URL"])
+$RedisUrl    = Read-HiddenText "New Upstash REDIS_URL" ($EnvMap["REDIS_URL"])
+$BrevoKey    = Read-HiddenText "Brevo API key (BREVO_API_KEY)" ($EnvMap["BREVO_API_KEY"])
+$BrevoSender = Read-HiddenText "Brevo verified sender email (BREVO_SENDER_EMAIL)" ($EnvMap["BREVO_SENDER_EMAIL"])
+$OwnerEmail  = Read-HiddenText "Owner login email (SEED_OWNER_EMAIL)" ($EnvMap["SEED_OWNER_EMAIL"])
+$OwnerPass   = Read-HiddenText "Owner password (min 10 chars, SEED_OWNER_PASSWORD)" ($EnvMap["SEED_OWNER_PASSWORD"])
 
 if (-not $VercelToken -or -not $DatabaseUrl -or -not $RedisUrl -or -not $BrevoKey -or -not $BrevoSender -or -not $OwnerEmail -or $OwnerPass.Length -lt 10) {
-  throw "All prompts are required and owner password must be at least 10 characters."
+  throw "All required prompts must be filled and owner password must be at least 10 characters."
 }
+
+$EnvMap["APP_ENV"]                   = "production"
+$EnvMap["SALON_NAME"]                = $Name
+$EnvMap["SALON_SLUG"]                = $Slug
+$EnvMap["HOST_ADMIN_ORIGIN"]         = $AdminOrigin
+$EnvMap["COOKIE_SECURE"]             = "true"
+$EnvMap["TRUST_PROXY_COUNT"]         = "1"
+$EnvMap["DEV_LOG_OTP"]               = "false"
+$EnvMap["SALON_SUSPENDED"]           = "false"
+$EnvMap["DB_POOL_SIZE"]              = "1"
+$EnvMap["ALLOW_PUBLIC_SALON_SIGNUP"] = "false"
+$EnvMap["CELERY_BROKER_URL"]         = "memory://"
+$EnvMap["CELERY_RESULT_BACKEND"]     = "cache+memory://"
+$EnvMap["EMAIL_PROVIDER"]            = "brevo"
+$EnvMap["EMAIL_REMINDERS_ENABLED"]   = "false"
+$EnvMap["MONTHLY_EMAIL_ENABLED"]     = "false"
+$EnvMap["DATABASE_URL"]              = $DatabaseUrl
+$EnvMap["REDIS_URL"]                 = $RedisUrl
+$EnvMap["BREVO_API_KEY"]             = $BrevoKey
+$EnvMap["BREVO_SENDER_EMAIL"]        = $BrevoSender
+$EnvMap["BREVO_SENDER_NAME"]         = $Name
+$EnvMap["VAPID_SUBJECT"]             = "mailto:$BrevoSender"
+$EnvMap["SEED_SALON_TIMEZONE"]       = $Timezone
+$EnvMap["SEED_OWNER_EMAIL"]          = $OwnerEmail
+$EnvMap["SEED_OWNER_PASSWORD"]       = $OwnerPass
+
+# Optional separate per-salon SMS config right in the wizard
+$null = Prompt-SmsConfig -Map $EnvMap -SalonName $Name
 
 # 2. Ensure venv & dependencies
 if (-not (Test-Path $VenvPython)) {
@@ -213,33 +349,7 @@ if ($LASTEXITCODE -ne 0) {
   if ($LASTEXITCODE -ne 0) { throw "pip install failed." }
 }
 
-# 3. Load existing env file (safe re-run) & generate any missing secrets (never printed)
-$EnvMap = Load-EnvMap $EnvFilePath
-$EnvMap["APP_ENV"]                 = "production"
-$EnvMap["SALON_NAME"]              = $Name
-$EnvMap["SALON_SLUG"]              = $Slug
-$EnvMap["HOST_ADMIN_ORIGIN"]       = $AdminOrigin
-$EnvMap["COOKIE_SECURE"]           = "true"
-$EnvMap["TRUST_PROXY_COUNT"]       = "1"
-$EnvMap["DEV_LOG_OTP"]             = "false"
-$EnvMap["SALON_SUSPENDED"]         = "false"
-$EnvMap["DB_POOL_SIZE"]            = "1"
-$EnvMap["ALLOW_PUBLIC_SALON_SIGNUP"] = "false"
-$EnvMap["CELERY_BROKER_URL"]       = "memory://"
-$EnvMap["CELERY_RESULT_BACKEND"]   = "cache+memory://"
-$EnvMap["EMAIL_PROVIDER"]          = "brevo"
-$EnvMap["EMAIL_REMINDERS_ENABLED"] = "false"
-$EnvMap["MONTHLY_EMAIL_ENABLED"]   = "false"
-$EnvMap["DATABASE_URL"]            = $DatabaseUrl
-$EnvMap["REDIS_URL"]               = $RedisUrl
-$EnvMap["BREVO_API_KEY"]           = $BrevoKey
-$EnvMap["BREVO_SENDER_EMAIL"]      = $BrevoSender
-$EnvMap["BREVO_SENDER_NAME"]       = $Name
-$EnvMap["VAPID_SUBJECT"]           = "mailto:$BrevoSender"
-$EnvMap["SEED_SALON_TIMEZONE"]     = $Timezone
-$EnvMap["SEED_OWNER_EMAIL"]        = $OwnerEmail
-$EnvMap["SEED_OWNER_PASSWORD"]     = $OwnerPass
-
+# 3. Generate any missing secrets (never printed)
 $GeneratedJson = & $PythonBin -c "
 import base64, json, secrets
 from app.web_push import generate_vapid_keypair
@@ -331,9 +441,16 @@ if ($Ready.status -ne "ready") { throw "API /ready check returned unexpected sta
 $null = Invoke-WebRequest -Uri $CustUrl -UseBasicParsing -TimeoutSec 20
 $null = Invoke-WebRequest -Uri $OwnUrl  -UseBasicParsing -TimeoutSec 20
 
-# Print ONLY the 3 live URLs + env file path (never secrets)
+# Print ONLY the 3 live URLs + exact Admin onboarding copy-paste fields (never secrets)
 Write-Host ""
-Write-Host "API:      $ApiUrl"
-Write-Host "Customer: $CustUrl"
-Write-Host "Owner:    $OwnUrl"
+Write-Host "LIVE URLS"
+Write-Host "  API:      $ApiUrl"
+Write-Host "  Customer: $CustUrl"
+Write-Host "  Owner:    $OwnUrl"
+Write-Host ""
+Write-Host "ONBOARD IN $AdminOrigin (use API URL, NOT Owner URL):"
+Write-Host "  Display Name: $Name"
+Write-Host "  Slug:         $Slug"
+Write-Host "  Base URL:     $ApiUrl"
+Write-Host "  Admin Secret: value of ADMIN_CONTROL_SECRET in $EnvFileName"
 Write-Host "Secrets saved (git-ignored): $EnvFileName"
