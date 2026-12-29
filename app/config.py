@@ -178,9 +178,10 @@ class Config:
     AWS_SESSION_TOKEN = os.environ.get("AWS_SESSION_TOKEN", "").strip()
     AWS_SES_REGION = os.environ.get("AWS_SES_REGION", "ap-south-1").strip()
 
-    # Automated reminder/digest emails via SMTP (birthday, haircut/service, monthly summary)
-    EMAIL_REMINDERS_ENABLED = _bool("EMAIL_REMINDERS_ENABLED", True)
-    MONTHLY_EMAIL_ENABLED = _bool("MONTHLY_EMAIL_ENABLED", True)
+    # Email is reserved strictly for OTP/verification codes by default.
+    # Reminders and monthly summaries always deliver via Customer Updates Inbox + Web Push.
+    EMAIL_REMINDERS_ENABLED = _bool("EMAIL_REMINDERS_ENABLED", False)
+    MONTHLY_EMAIL_ENABLED = _bool("MONTHLY_EMAIL_ENABLED", False)
     EMAIL_DAILY_GLOBAL_LIMIT = _int("EMAIL_DAILY_GLOBAL_LIMIT", 300)
     EMAIL_OTP_RESERVED_DAILY = _int("EMAIL_OTP_RESERVED_DAILY", 100)
     SMS_DAILY_GLOBAL_LIMIT = _int("SMS_DAILY_GLOBAL_LIMIT", 200)

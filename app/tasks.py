@@ -1063,8 +1063,8 @@ def send_monthly_digest(
     """Queue and send a monthly loyalty summary (stamps balance, badge, rewards) to opted-in customers."""
     from .suspension import is_salon_suspended
 
-    if is_salon_suspended() or not current_app.config.get("MONTHLY_EMAIL_ENABLED", True):
-        return {"queued": 0, "inbox_created": 0, "sent": 0, "paused": is_salon_suspended()}
+    if is_salon_suspended():
+        return {"queued": 0, "inbox_created": 0, "sent": 0, "paused": True}
 
     ref_now = now_utc or utcnow()
     if ref_now.tzinfo is None:
@@ -1126,7 +1126,12 @@ def send_monthly_digest(
                     now=ref_now,
                 ):
                     inbox_count += 1
-                if current_app.config.get("EMAIL_REMINDERS_ENABLED", True) and profile.marketing_ok and profile.email:
+                if (
+                    current_app.config.get("EMAIL_REMINDERS_ENABLED", False)
+                    and current_app.config.get("MONTHLY_EMAIL_ENABLED", False)
+                    and profile.marketing_ok
+                    and profile.email
+                ):
                     if _queue_message_if_new(
                         salon_id=salon.id,
                         customer_id=customer.id,
