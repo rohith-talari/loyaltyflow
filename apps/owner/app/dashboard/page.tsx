@@ -21,8 +21,6 @@ type Overview = {
     name: string;
     timezone: string;
     cooldown_hours: number;
-    geofence_radius_meters: number;
-    location_configured: boolean;
     stamps_required: number;
     reward_name: string;
   };
@@ -38,7 +36,6 @@ type Checkin = {
   member_code: string;
   loyalty_badge: string;
   status: "stamped" | "voided";
-  distance_meters: number | null;
   stamped_at: string;
 };
 
@@ -246,7 +243,6 @@ export default function DashboardPage() {
                     <span className="mono muted small">{c.member_code}</span>
                     <div className="muted small">
                       {formatLocalDateTime(c.stamped_at, overview.salon.timezone)}
-                      {c.distance_meters !== null ? ` • ${c.distance_meters} m` : ""}
                     </div>
                   </div>
                   <div className="row" style={{ gap: 6 }}>

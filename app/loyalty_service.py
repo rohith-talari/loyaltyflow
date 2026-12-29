@@ -1,12 +1,10 @@
-"""Transactional loyalty engine: geofenced scan-to-stamp, void/reversal, badges, referrals, rewards & card reissue."""
+"""Transactional loyalty engine: rotating-QR scan-to-stamp, void/reversal, badges, referrals, rewards & card reissue."""
 import uuid
 from datetime import datetime, timedelta
-from flask import current_app
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from .audit import record_audit
 from .extensions import db
-from .geo import haversine_meters, parse_accuracy, parse_coordinates
 from .idempotency import (
     IdempotencyConflictError,
     canonical_request_hash,
@@ -517,13 +515,13 @@ def scan_to_stamp_atomic(
     salon: Salon,
     customer: Customer,
     qr_token: str,
-    latitude,
-    longitude,
+    latitude=None,
+    longitude=None,
     accuracy_meters=None,
     idempotency_key: str | None = None,
     now_utc: datetime | None = None,
 ) -> tuple[dict, int]:
-    """Direct customer scan-to-stamp: validates QR, geolocation, cooldown, and credits atomically & idempotently."""
+    """Direct customer scan-to-stamp: validates rotating QR and cooldown, then credits atomically & idempotently."""
     now = now_utc or utcnow()
     if customer.salon_id != salon.id or not customer.is_active:
         raise LoyaltyError("Your account belongs to a different salon", 403, "salon_mismatch")
@@ -557,41 +555,8 @@ def scan_to_stamp_atomic(
     except IdempotencyConflictError as exc:
         raise LoyaltyError(str(exc), 409, "idempotency_conflict") from exc
 
-    coords = parse_coordinates(latitude, longitude)
-    if not coords:
-        raise LoyaltyError(
-            "Location permission is required to verify you are at the salon.",
-            400,
-            "invalid_location",
-        )
-    if salon.latitude is None or salon.longitude is None:
-        raise LoyaltyError(
-            "Salon location has not been configured yet. Ask the salon owner to save their location in Settings.",
-            409,
-            "salon_location_not_set",
-        )
-
-    distance = haversine_meters(coords[0], coords[1], float(salon.latitude), float(salon.longitude))
-    radius = int(salon.geofence_radius_meters or 100)
-    accuracy, acc_valid = parse_accuracy(accuracy_meters)
-    if not acc_valid:
-        raise LoyaltyError(
-            "GPS accuracy reading was invalid. Please try again with location enabled.",
-            400,
-            "invalid_accuracy",
-        )
-    max_acc = int(current_app.config.get("MAX_SCAN_ACCURACY_METERS", 150) or 150)
-    if accuracy is not None and accuracy > max_acc:
-        raise LoyaltyError(
-            f"Your GPS signal is too weak (±{int(round(accuracy))} m). Step near a window or turn on precise location and try again.",
-            400,
-            "weak_accuracy",
-            extra={
-                "accuracy_meters": round(accuracy, 1),
-                "max_accuracy_meters": max_acc,
-                "salon_name": salon.name,
-            },
-        )
+    # Customer location / geofence radius checks removed; security relies on 60-min rotating QR and cooldown.
+    _ = (latitude, longitude, accuracy_meters)
 
     try:
         profile = db.session.get(CustomerProfile, customer.id)
@@ -661,20 +626,6 @@ def scan_to_stamp_atomic(
             db.session.commit()
             return body, 200
 
-        # Geofence check (performed before cooldown so out-of-range attempts return clear 403 and start no cooldown).
-        if distance > radius:
-            db.session.rollback()
-            raise LoyaltyError(
-                f"You appear to be {int(round(distance))} m away (must be within {radius} m of {salon.name}).",
-                403,
-                "out_of_range",
-                extra={
-                    "distance_meters": round(distance, 1),
-                    "radius_meters": radius,
-                    "salon_name": salon.name,
-                },
-            )
-
         # Cooldown check (default 20 hours between stamped visits).
         if salon.cooldown_hours > 0:
             cutoff = now - timedelta(hours=salon.cooldown_hours)
@@ -722,11 +673,11 @@ def scan_to_stamp_atomic(
             daily_qr_id=daily.id,
             source="qr_scan",
             status="stamped",
-            # Privacy: do not store customer GPS coordinates on visits; keep only distance & accuracy.
+            # Customer location is not collected or stored on visits.
             latitude=None,
             longitude=None,
-            accuracy_meters=accuracy,
-            distance_meters=distance,
+            accuracy_meters=None,
+            distance_meters=None,
             tracking_enabled_at_visit=bool(salon.track_staff_services),
             details_status=("pending" if salon.track_staff_services else "not_tracked"),
             stamped_at=now,
@@ -747,7 +698,6 @@ def scan_to_stamp_atomic(
             metadata={
                 "source": "qr_scan",
                 "member_code": locked_cust.member_code,
-                "distance_meters": round(distance, 1) if distance is not None else None,
             },
         )
         if badge_upgraded:
@@ -857,8 +807,6 @@ def scan_to_stamp_atomic(
                 "customer_id": str(locked_cust.id),
                 "member_code": locked_cust.member_code,
                 "source": "qr_scan",
-                "distance_meters": round(distance, 1) if distance is not None else None,
-                "accuracy_meters": round(accuracy, 1) if accuracy is not None else None,
                 "stamps_balance": locked_cust.stamps_balance,
                 "lifetime_stamps": locked_cust.lifetime_stamps,
                 "loyalty_badge": badge_info["tier"],

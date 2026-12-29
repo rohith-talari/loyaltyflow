@@ -93,7 +93,10 @@ def test_admin_bridge_health_and_stats_accuracy(client, seeded_salon):
     salon, _program, owner = seeded_salon
     c1, _ = _create_customer(salon, name="Asha", email="asha@example.com")
 
-    # Award 8 stamps across 8 distinct QR rotation windows to unlock 1 free reward.
+    # Award 8 stamps across 8 distinct QR rotation windows to unlock 1 free reward (no customer GPS required).
+    salon.latitude = None
+    salon.longitude = None
+    db.session.commit()
     base_time = datetime(2026, 12, 20, 10, 0, tzinfo=timezone.utc)
     for i in range(8):
         visit_time = base_time + timedelta(hours=2 * i)
@@ -102,9 +105,6 @@ def test_admin_bridge_health_and_stats_accuracy(client, seeded_salon):
             salon=salon,
             customer=c1,
             qr_token=raw_qr,
-            latitude=12.9716,
-            longitude=77.5946,
-            accuracy_meters=15.0,
             now_utc=visit_time,
         )
         assert status == 200

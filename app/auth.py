@@ -1798,9 +1798,6 @@ def get_salon_settings(salon_id):
                 "kiosk_token_created_at": salon.kiosk_token_created_at.isoformat() if salon.kiosk_token_created_at else None,
                 "timezone": salon.timezone,
                 "cooldown_hours": salon.cooldown_hours,
-                "latitude": salon.latitude,
-                "longitude": salon.longitude,
-                "geofence_radius_meters": salon.geofence_radius_meters,
                 "birthday_emails_enabled": salon.birthday_emails_enabled,
                 "winback_emails_enabled": salon.winback_emails_enabled,
                 "service_reminders_enabled": salon.service_reminders_enabled,
@@ -1940,12 +1937,6 @@ def update_salon_settings(salon_id):
             changes["latitude"] = salon.latitude
             changes["longitude"] = salon.longitude
             location_precision = geo["precision"]
-    if "geofence_radius_meters" in data:
-        val = data["geofence_radius_meters"]
-        if type(val) is not int or not 10 <= val <= 5000:
-            return fail("geofence_radius_meters must be an integer between 10 and 5000")
-        salon.geofence_radius_meters = val
-        changes["geofence_radius_meters"] = val
     if "birthday_emails_enabled" in data:
         salon.birthday_emails_enabled = bool(data["birthday_emails_enabled"])
         changes["birthday_emails_enabled"] = salon.birthday_emails_enabled

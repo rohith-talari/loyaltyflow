@@ -1,4 +1,4 @@
-"""Core 60-min rotating QR display, direct geofenced scan-to-stamp, live owner check-in feed, stamp void & audit."""
+"""Core 60-min rotating QR display, direct scan-to-stamp, live owner check-in feed, stamp void & audit."""
 from datetime import date, datetime, time, timedelta, timezone
 from urllib.parse import urlparse
 from uuid import UUID
@@ -90,8 +90,6 @@ def salon_public(salon_id):
             "name": salon.name,
             "timezone": salon.timezone,
             "cooldown_hours": salon.cooldown_hours,
-            "geofence_radius_meters": salon.geofence_radius_meters,
-            "location_configured": salon.latitude is not None and salon.longitude is not None,
             "qr_rotation_minutes": ttl_min,
             "privacy_policy_version": salon.privacy_policy_version,
             "stamps_required": program.stamps_required if program else 8,
@@ -173,8 +171,6 @@ def _build_display_qr_response(salon: Salon):
             "qr_data_url": qr_png_data_uri(scan_url),
             "scan_url": scan_url,
             "timezone": salon.timezone,
-            "location_configured": salon.latitude is not None and salon.longitude is not None,
-            "geofence_radius_meters": salon.geofence_radius_meters,
             "server_time": now.isoformat(),
             "window_start": window_start.isoformat(),
             "expires_at": expires_at.isoformat(),
@@ -354,7 +350,7 @@ def salon_revoke_kiosk_link(salon_id):
 @api.post("/customer/scan")
 @rate_limit(30, 60, prefix="customer_scan")
 def customer_scan():
-    """Authenticated customer scans the active 60-min salon QR with browser geolocation to receive a stamp immediately."""
+    """Authenticated customer scans the active 60-min salon QR to receive a stamp immediately."""
     from .customer_auth import current_account, current_customer
     from .db_rls import customer_belongs_to_account
 
@@ -415,9 +411,6 @@ def customer_scan():
             salon=salon,
             customer=customer,
             qr_token=qr_token,
-            latitude=data.get("latitude"),
-            longitude=data.get("longitude"),
-            accuracy_meters=data.get("accuracy_meters"),
             idempotency_key=idem_key,
         )
         if switched_salon:
@@ -513,8 +506,6 @@ def list_checkins(salon_id):
                 "status": v.status,
                 "service_id": str(v.service_id) if v.service_id else None,
                 "service_name": service_names.get(v.service_id) if v.service_id else None,
-                "distance_meters": round(v.distance_meters, 1) if v.distance_meters is not None else None,
-                "accuracy_meters": round(v.accuracy_meters, 1) if v.accuracy_meters is not None else None,
                 "stamped_at": v.stamped_at.isoformat(),
                 "voided_at": v.voided_at.isoformat() if v.voided_at else None,
                 "void_reason": v.void_reason,

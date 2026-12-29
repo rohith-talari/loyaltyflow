@@ -3,7 +3,6 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ApiError, ownerFetch, ownerLoginUrl, setTabSessionSlot } from "../../lib/api";
 import { COMMON_TIMEZONES, LoadingPanel, OwnerShell } from "../../lib/ui";
-import { LocationPicker } from "../../components/LocationPicker";
 
 type MeResponse = {
   user: { id: string; email: string; role: string; salon_id: string | null };
@@ -23,9 +22,6 @@ type SettingsData = {
     kiosk_token_created_at: string | null;
     timezone: string;
     cooldown_hours: number;
-    latitude: number | null;
-    longitude: number | null;
-    geofence_radius_meters: number;
     birthday_emails_enabled: boolean;
     winback_emails_enabled: boolean;
     service_reminders_enabled: boolean;
@@ -80,9 +76,6 @@ export default function SettingsPage() {
   const [salonId, setSalonId] = useState("");
   const [data, setData] = useState<SettingsData | null>(null);
   const [addressInput, setAddressInput] = useState("");
-  const [latInput, setLatInput] = useState("");
-  const [lngInput, setLngInput] = useState("");
-  const [radiusInput, setRadiusInput] = useState(100);
   const [kioskUrlOnce, setKioskUrlOnce] = useState("");
   const [kioskCopied, setKioskCopied] = useState(false);
   const [serviceStaff, setServiceStaff] = useState<{ id: string; name: string; phone: string; is_active: boolean }[]>([]);
@@ -125,9 +118,6 @@ export default function SettingsPage() {
       setData(d);
       setServiceStaff(stf.items || []);
       setAddressInput(d.salon.address || "");
-      setLatInput(d.salon.latitude !== null ? String(d.salon.latitude) : "");
-      setLngInput(d.salon.longitude !== null ? String(d.salon.longitude) : "");
-      setRadiusInput(d.salon.geofence_radius_meters || 100);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         window.location.href = ownerLoginUrl(window.location.pathname + window.location.search);
@@ -149,19 +139,15 @@ export default function SettingsPage() {
     const f = new FormData(e.currentTarget);
     try {
       const nextName = String(f.get("name") || "").trim();
-      const res = await ownerFetch<{ ok: boolean; location_detected?: boolean; location_precision?: string | null }>(
+      await ownerFetch<{ ok: boolean }>(
         `/api/salons/${encodeURIComponent(salonId)}/settings`,
         {
           method: "PATCH",
           body: {
             name: nextName,
             address: addressInput.trim(),
-            ...(latInput.trim() !== "" || lngInput.trim() !== ""
-              ? { latitude: latInput.trim() !== "" ? Number(latInput) : null, longitude: lngInput.trim() !== "" ? Number(lngInput) : null }
-              : {}),
             timezone: f.get("timezone"),
             cooldown_hours: Number(f.get("cooldown_hours")),
-            geofence_radius_meters: Number(f.get("geofence_radius_meters")),
             stamps_required: Number(f.get("stamps_required")),
             reward_name: f.get("reward_name"),
             reward_validity_days: Number(f.get("reward_validity_days")),
@@ -184,12 +170,7 @@ export default function SettingsPage() {
           sessionStorage.setItem(`lf_brand_${salonId.replace(/-/g, "").toLowerCase()}`, nextName);
         } catch {}
       }
-      const locMsg = res.location_precision === "exact"
-        ? " Location updated accurately from address."
-        : res.location_precision === "approx"
-          ? " Approximate location detected from address."
-          : "";
-      setNotice({ kind: "ok", text: `Settings saved.${locMsg}` });
+      setNotice({ kind: "ok", text: "Settings saved." });
       window.dispatchEvent(new Event("lf:tracking-changed"));
       await load();
     } catch (err) {
@@ -385,7 +366,7 @@ export default function SettingsPage() {
           )}
 
           <form className="panel" onSubmit={saveSettings}>
-            <h2 style={{ marginTop: 0 }}>Location &amp; check-in rules</h2>
+            <h2 style={{ marginTop: 0 }}>Salon details &amp; check-in rules</h2>
             <label htmlFor="st-name">
               Salon name
               <input id="st-name" className="field" name="name" defaultValue={data.salon.name} key={`n-${data.salon.id}`} required disabled={!isOwner} />
@@ -442,39 +423,10 @@ export default function SettingsPage() {
                 ))}
               </datalist>
             </label>
-            <LocationPicker
-              latitude={latInput}
-              longitude={lngInput}
-              radiusMeters={radiusInput}
-              disabled={!isOwner}
-              onChange={(nextLat, nextLng) => {
-                setLatInput(nextLat);
-                setLngInput(nextLng);
-              }}
-              onAddressDetected={(addr) => {
-                if (!addressInput.trim()) setAddressInput(addr);
-              }}
-            />
-            <div className="grid-2">
-              <label htmlFor="st-rad">
-                Radius (meters)
-                <input
-                  id="st-rad"
-                  className="field"
-                  name="geofence_radius_meters"
-                  type="number"
-                  min={10}
-                  max={5000}
-                  value={radiusInput}
-                  onChange={(e) => setRadiusInput(Number(e.target.value) || 100)}
-                  disabled={!isOwner}
-                />
-              </label>
-              <label htmlFor="st-cd">
-                Cooldown (hours)
-                <input id="st-cd" className="field" name="cooldown_hours" type="number" min={0} max={168} defaultValue={data.salon.cooldown_hours} key={`cd-${data.salon.id}`} disabled={!isOwner} />
-              </label>
-            </div>
+            <label htmlFor="st-cd">
+              Cooldown (hours)
+              <input id="st-cd" className="field" name="cooldown_hours" type="number" min={0} max={168} defaultValue={data.salon.cooldown_hours} key={`cd-${data.salon.id}`} disabled={!isOwner} />
+            </label>
 
             <h3>Reward rules</h3>
             <label htmlFor="st-rn">

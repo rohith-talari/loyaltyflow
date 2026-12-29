@@ -12,8 +12,6 @@ type DisplayData = {
   local_date: string;
   qr_data_url: string;
   scan_url: string;
-  location_configured: boolean;
-  geofence_radius_meters: number;
   window_start: string;
   expires_at: string;
   rotation_minutes: number;

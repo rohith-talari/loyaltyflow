@@ -41,7 +41,6 @@ type ScanResult = {
   reward_unlocked: boolean;
   reward_name: string | null;
   reward_code: string | null;
-  distance_meters: number | null;
   next_eligible_at: string | null;
 };
 
@@ -50,13 +49,6 @@ type FriendlyError = {
     | "expired_after_signup"
     | "expired"
     | "cooldown"
-    | "too_far"
-    | "weak_accuracy"
-    | "location_blocked"
-    | "gps_off"
-    | "location_timeout"
-    | "location_unavailable"
-    | "salon_location_not_set"
     | "wrong_salon"
     | "offline"
     | "generic";
@@ -66,7 +58,6 @@ type FriendlyError = {
   actionLabel: string;
   actionHref?: string;
   salonName?: string;
-  showLocationSteps?: boolean;
   showBronzeBadge?: boolean;
 };
 
@@ -76,57 +67,6 @@ function badgeClass(tier: string): string {
   if (k === "gold") return "badge-hero gold";
   if (k === "silver") return "badge-hero silver";
   return "badge-hero bronze";
-}
-
-function mapGeolocationError(err: GeolocationPositionError | { code?: number }): FriendlyError {
-  if (err && err.code === 1) {
-    return {
-      kind: "location_blocked",
-      eyebrow: "Location blocked",
-      title: "Location permission is blocked",
-      message: "Allow location so we can confirm you are inside the salon, then tap Try again.",
-      actionLabel: "Try again",
-      showLocationSteps: true,
-    };
-  }
-  if (err && err.code === 2) {
-    return {
-      kind: "gps_off",
-      eyebrow: "GPS off",
-      title: "Your phone's GPS is off",
-      message: "Turn on Location / GPS services with Precise location enabled, then tap Try again.",
-      actionLabel: "Try again",
-      showLocationSteps: true,
-    };
-  }
-  if (err && err.code === 3) {
-    return {
-      kind: "location_timeout",
-      eyebrow: "Timed out",
-      title: "Location check timed out",
-      message: "We tried twice to get a fresh GPS reading. Step closer to a window or door and tap Try again.",
-      actionLabel: "Try again",
-      showLocationSteps: true,
-    };
-  }
-  return {
-    kind: "location_unavailable",
-    eyebrow: "Location unavailable",
-    title: "Couldn't find your location",
-    message: "Turn on location services, step closer to a window if needed, and try again.",
-    actionLabel: "Try again",
-    showLocationSteps: true,
-  };
-}
-
-function getFreshPosition(timeoutMs = 15000): Promise<GeolocationPosition> {
-  return new Promise((resolve, reject) => {
-    navigator.geolocation.getCurrentPosition(resolve, reject, {
-      enableHighAccuracy: true,
-      timeout: timeoutMs,
-      maximumAge: 0,
-    });
-  });
 }
 
 function mapApiError(e: unknown, justSignedUp: boolean): FriendlyError {
@@ -142,12 +82,7 @@ function mapApiError(e: unknown, justSignedUp: boolean): FriendlyError {
     }
 
     const tz = typeof e.data.timezone === "string" ? e.data.timezone : undefined;
-    const salonName = typeof e.data.salon_name === "string" ? e.data.salon_name : "the salon";
     const nextEligible = typeof e.data.next_eligible_at === "string" ? e.data.next_eligible_at : null;
-    const distance = typeof e.data.distance_meters === "number" ? Math.round(e.data.distance_meters) : null;
-    const radius = typeof e.data.radius_meters === "number" ? Math.round(e.data.radius_meters) : null;
-    const accuracy = typeof e.data.accuracy_meters === "number" ? Math.round(e.data.accuracy_meters) : null;
-    const maxAccuracy = typeof e.data.max_accuracy_meters === "number" ? Math.round(e.data.max_accuracy_meters) : null;
 
     if (e.status === 410 || e.code === "qr_expired") {
       if (justSignedUp) {
@@ -185,20 +120,6 @@ function mapApiError(e: unknown, justSignedUp: boolean): FriendlyError {
       };
     }
 
-    if (e.code === "weak_accuracy" || e.code === "invalid_accuracy") {
-      return {
-        kind: "weak_accuracy",
-        eyebrow: "Weak GPS signal",
-        title: "Location accuracy is too weak",
-        message: accuracy
-          ? `Your phone reported ±${accuracy} m accuracy${maxAccuracy ? ` (need within ±${maxAccuracy} m)` : ""}. Enable Precise location, step near a window, and try again.`
-          : "We couldn't get a precise GPS reading. Enable Precise location, step near a window, and try again.",
-        actionLabel: "Try again",
-        showLocationSteps: true,
-        salonName: typeof e.data.salon_name === "string" ? e.data.salon_name : undefined,
-      };
-    }
-
     if (e.code === "salon_mismatch") {
       return {
         kind: "wrong_salon",
@@ -207,29 +128,6 @@ function mapApiError(e: unknown, justSignedUp: boolean): FriendlyError {
         message: "This QR is for a different salon than the account you're signed into.",
         actionLabel: "View my card",
         actionHref: "/card",
-      };
-    }
-
-    if (e.code === "out_of_range") {
-      return {
-        kind: "too_far",
-        eyebrow: "Too far away",
-        title: "Move closer to the salon",
-        message: distance
-          ? `You look about ${distance} m away from ${salonName}${radius ? ` (must be within ${radius} m)` : ""}. Step inside and try again.`
-          : `Step inside ${salonName} and try again.`,
-        actionLabel: "Try again",
-        salonName: typeof e.data.salon_name === "string" ? e.data.salon_name : undefined,
-      };
-    }
-
-    if (e.code === "salon_location_not_set") {
-      return {
-        kind: "salon_location_not_set",
-        eyebrow: "Setup needed",
-        title: "Salon location isn't set",
-        message: "Ask the salon staff to save their location in Settings, then try again.",
-        actionLabel: "Try again",
       };
     }
 
@@ -261,7 +159,6 @@ export default function ScanPage() {
   const [busy, setBusy] = useState(true);
   const [joiningSalon, setJoiningSalon] = useState(false);
   const [needsJoinSalon, setNeedsJoinSalon] = useState(false);
-  const [needsLocationConsent, setNeedsLocationConsent] = useState(false);
   const [targetSalonInfo, setTargetSalonInfo] = useState<{ name: string; reward_name?: string; stamps_required?: number } | null>(null);
   const [friendlyError, setFriendlyError] = useState<FriendlyError | null>(null);
   const [result, setResult] = useState<ScanResult | null>(null);
@@ -271,12 +168,11 @@ export default function ScanPage() {
   const attemptKeyRef = useRef<string>("");
   const actionLockRef = useRef(false);
 
-  const attemptStamp = useCallback(async (sid: string, tok: string, opts: { skipPrompt?: boolean } = {}) => {
+  const attemptStamp = useCallback(async (sid: string, tok: string) => {
     if (actionLockRef.current) return;
     actionLockRef.current = true;
     setBusy(true);
     setNeedsJoinSalon(false);
-    setNeedsLocationConsent(false);
     setFriendlyError(null);
     setResult(null);
     setStatusMsg("Checking your account…");
@@ -316,49 +212,6 @@ export default function ScanPage() {
     const justSignedUp = peekJustSignedUp();
     setWasNewSignup(justSignedUp);
 
-    if (!opts.skipPrompt) {
-      setNeedsLocationConsent(true);
-      setBusy(false);
-      actionLockRef.current = false;
-      return;
-    }
-
-    setStatusMsg("Getting a fresh high-accuracy GPS reading…");
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setFriendlyError({
-        kind: "location_unavailable",
-        eyebrow: "Location unavailable",
-        title: "Location isn't available",
-        message: "Open this link in Chrome or Safari with location turned on, then try again.",
-        actionLabel: "Try again",
-        showLocationSteps: true,
-      });
-      setBusy(false);
-      actionLockRef.current = false;
-      return;
-    }
-
-    let pos: GeolocationPosition | null = null;
-    let lastGeoErr: GeolocationPositionError | null = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      if (attempt === 1) {
-        setStatusMsg("Retrying location check for a stronger GPS signal…");
-      }
-      try {
-        pos = await getFreshPosition(15000);
-        break;
-      } catch (geoErr) {
-        lastGeoErr = geoErr as GeolocationPositionError;
-        if (lastGeoErr.code === 1) break;
-      }
-    }
-    if (!pos) {
-      setFriendlyError(mapGeolocationError(lastGeoErr || {}));
-      setBusy(false);
-      actionLockRef.current = false;
-      return;
-    }
-
     setStatusMsg("Adding your stamp…");
     if (!attemptKeyRef.current) {
       attemptKeyRef.current = generateIdempotencyKey();
@@ -370,9 +223,6 @@ export default function ScanPage() {
         body: {
           salon_id: sid,
           qr_token: tok,
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-          accuracy_meters: pos.coords.accuracy,
         },
       });
       clearPendingScan();
@@ -514,28 +364,7 @@ export default function ScanPage() {
         </section>
       )}
 
-      {!missingQr && !busy && !needsJoinSalon && needsLocationConsent && (
-        <section className="card" role="dialog" aria-labelledby="loc-why-title">
-          <p className="eyebrow">One quick check</p>
-          <h2 id="loc-why-title">Confirm you&apos;re at {targetSalonInfo?.name ?? "the salon"}</h2>
-          <p className="muted small" style={{ margin: "10px 0 18px" }}>
-            We check your location once to confirm you&apos;re inside the salon before adding your stamp. We don&apos;t
-            save your location history.
-          </p>
-          <button
-            type="button"
-            className="button lg"
-            onClick={() => void attemptStamp(salonId, qrToken, { skipPrompt: true })}
-          >
-            Allow location &amp; collect stamp
-          </button>
-          <Link className="button secondary lg" href="/card" style={{ marginTop: 10 }}>
-            Not now
-          </Link>
-        </section>
-      )}
-
-      {!missingQr && !busy && !needsJoinSalon && !needsLocationConsent && friendlyError && (
+      {!missingQr && !busy && !needsJoinSalon && friendlyError && (
         <section className="card" role="alert">
           <p className="eyebrow">{friendlyError.eyebrow}</p>
           <h2>{friendlyError.title}</h2>
@@ -548,19 +377,6 @@ export default function ScanPage() {
             {friendlyError.message}
           </p>
 
-          {friendlyError.showLocationSteps && (
-            <div className="steps-list">
-              <div>
-                <h3>Android (Chrome)</h3>
-                <p>Tap the lock or tune icon beside the address bar → Permissions → Location → Allow.</p>
-              </div>
-              <div>
-                <h3>iPhone (Safari)</h3>
-                <p>Open Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using.</p>
-              </div>
-            </div>
-          )}
-
           {friendlyError.actionHref ? (
             <Link className="button lg" href={friendlyError.actionHref}>
               {friendlyError.actionLabel}
@@ -569,7 +385,7 @@ export default function ScanPage() {
             <button
               type="button"
               className="button lg"
-              onClick={() => void attemptStamp(salonId, qrToken, { skipPrompt: true })}
+              onClick={() => void attemptStamp(salonId, qrToken)}
             >
               {friendlyError.actionLabel}
             </button>

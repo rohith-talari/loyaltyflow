@@ -19,8 +19,6 @@ type Checkin = {
   stamps_balance: number;
   lifetime_stamps: number;
   status: "stamped" | "voided";
-  distance_meters: number | null;
-  accuracy_meters: number | null;
   stamped_at: string;
   void_reason: string | null;
   rewards_unlocked: { id: string; reward_name: string; redemption_code: string; status: string }[];
@@ -196,7 +194,6 @@ export default function FeedPage() {
             <div className="row" style={{ gap: 6, marginBottom: 8 }}>
               <span className="pill">{v.loyalty_badge}</span>
               <span className="pill">{v.stamps_balance} stamps</span>
-              {v.distance_meters !== null && <span className="pill">{v.distance_meters} m</span>}
               {v.triggered_referral && <span className="pill ok">Referral</span>}
             </div>
             <p className="muted small" style={{ margin: 0 }}>

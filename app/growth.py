@@ -733,8 +733,6 @@ def overview(salon_id):
                 "name": salon.name,
                 "timezone": salon.timezone,
                 "cooldown_hours": salon.cooldown_hours,
-                "geofence_radius_meters": salon.geofence_radius_meters,
-                "location_configured": salon.latitude is not None and salon.longitude is not None,
                 "stamps_required": program.stamps_required if program else 8,
                 "reward_name": program.reward_name if program else "Free service",
             },

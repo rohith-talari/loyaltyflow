@@ -134,7 +134,7 @@ export default function OwnerHomePage() {
           <div className="brut-stats">
             <div>
               <p className="brut-stat-val">60 Min QR</p>
-              <p className="brut-stat-label">Geofenced + 20h cooldown</p>
+              <p className="brut-stat-label">Rotating QR + 20h cooldown</p>
             </div>
             <div>
               <p className="brut-stat-val">3 Ref = 1</p>

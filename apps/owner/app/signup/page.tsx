@@ -3,14 +3,28 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ownerFetch, setTabSessionSlot } from "../../lib/api";
 import { COMMON_TIMEZONES, OwnerShell } from "../../lib/ui";
-import { LocationPicker } from "../../components/LocationPicker";
+
+async function readGrantedBackgroundCoords(): Promise<{ latitude: number; longitude: number } | null> {
+  if (typeof navigator === "undefined" || !navigator.geolocation || !navigator.permissions?.query) return null;
+  try {
+    const perm = await navigator.permissions.query({ name: "geolocation" as PermissionName });
+    if (perm.state !== "granted") return null;
+    return await new Promise((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+        () => resolve(null),
+        { enableHighAccuracy: false, timeout: 3000, maximumAge: 60000 }
+      );
+    });
+  } catch {
+    return null;
+  }
+}
 
 export default function SignupPage() {
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const [configError, setConfigError] = useState("");
   const [address, setAddress] = useState("");
-  const [latInput, setLatInput] = useState("");
-  const [lngInput, setLngInput] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -33,13 +47,13 @@ export default function SignupPage() {
     const f = new FormData(e.currentTarget);
     const salonName = String(f.get("salon_name") || "").trim();
     try {
+      const bgCoords = await readGrantedBackgroundCoords();
       const res = await ownerFetch<{ salon_id: string | null; salon_name?: string; session_slot?: string }>("/api/auth/register", {
         skipRefresh: true,
         body: {
           salon_name: salonName,
           address: address.trim(),
-          latitude: latInput.trim() !== "" ? Number(latInput) : undefined,
-          longitude: lngInput.trim() !== "" ? Number(lngInput) : undefined,
+          ...(bgCoords ? { latitude: bgCoords.latitude, longitude: bgCoords.longitude } : {}),
           full_name: f.get("full_name"),
           timezone: f.get("timezone"),
           email: f.get("email"),
@@ -109,21 +123,6 @@ export default function SignupPage() {
               placeholder="Door no, street, area, city, pincode"
             />
           </label>
-          <p className="muted small" style={{ marginTop: -8, marginBottom: 8 }}>
-            Set your exact salon pin with GPS, drag the map pin, or type coordinates — or leave blank to detect from your address.
-          </p>
-          <LocationPicker
-            latitude={latInput}
-            longitude={lngInput}
-            radiusMeters={100}
-            onChange={(nextLat, nextLng) => {
-              setLatInput(nextLat);
-              setLngInput(nextLng);
-            }}
-            onAddressDetected={(addr) => {
-              if (!address.trim()) setAddress(addr);
-            }}
-          />
           <label htmlFor="s-owner">
             Your name
             <input id="s-owner" className="field" name="full_name" maxLength={160} defaultValue="Owner" />
