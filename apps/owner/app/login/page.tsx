@@ -15,7 +15,7 @@ export default function LoginPage() {
     const reason = params.get("reason");
     const addMode = params.get("add") === "1";
     if (reason === "reverify") {
-      setNotice("Your 10-day security check is due. Sign in to stay logged in for another 10 days.");
+      setNotice("Please sign in again to continue.");
     } else if (reason === "reset") {
       setNotice("Password updated. Sign in with your new password.");
     } else if (addMode) {

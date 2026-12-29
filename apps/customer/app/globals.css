@@ -86,7 +86,7 @@ code {
   height: 100%;
   object-fit: cover;
   object-position: center;
-  filter: grayscale(46%) contrast(1.08) brightness(0.66);
+  filter: grayscale(14%) saturate(0.96) contrast(1.06) brightness(0.76);
   transform: scale(1.02);
 }
 
@@ -95,8 +95,8 @@ code {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 72% 72% at 50% 45%, rgba(8, 8, 8, 0.48) 0%, rgba(8, 8, 8, 0.26) 62%, rgba(8, 8, 8, 0.72) 100%),
-    linear-gradient(to bottom, rgba(8, 8, 8, 0.48) 0%, rgba(8, 8, 8, 0.18) 38%, rgba(8, 8, 8, 0.62) 100%);
+    radial-gradient(ellipse 78% 74% at 50% 42%, rgba(8, 8, 8, 0.24) 0%, rgba(8, 8, 8, 0.14) 58%, rgba(8, 8, 8, 0.56) 100%),
+    linear-gradient(to bottom, rgba(8, 8, 8, 0.34) 0%, rgba(8, 8, 8, 0.08) 40%, rgba(8, 8, 8, 0.44) 100%);
 }
 
 .topbar {
@@ -109,9 +109,9 @@ code {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: rgba(8, 8, 8, 0.94);
-  backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--border-hairline);
+  background: rgba(8, 8, 8, 0.66);
+  backdrop-filter: blur(14px) saturate(1.15);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
 }
 
 .topbar-brand {
@@ -209,12 +209,13 @@ code {
 }
 
 .panel {
-  background: rgba(17, 17, 17, 0.8);
-  backdrop-filter: blur(8px);
-  border: 1px solid var(--border-hairline);
+  background: rgba(14, 14, 14, 0.56);
+  backdrop-filter: blur(14px) saturate(1.15);
+  border: 1px solid rgba(255, 255, 255, 0.13);
   border-radius: 16px;
   padding: 20px 18px;
   margin: 0 0 16px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
 }
 
 .panel h2 {
@@ -236,9 +237,9 @@ code {
 }
 
 .card {
-  background: linear-gradient(160deg, rgba(23, 23, 23, 0.92) 0%, rgba(11, 11, 11, 0.94) 100%);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: linear-gradient(160deg, rgba(24, 24, 24, 0.66) 0%, rgba(10, 10, 10, 0.72) 100%);
+  backdrop-filter: blur(16px) saturate(1.15);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 16px;
   padding: 26px 20px;
   text-align: center;
@@ -592,8 +593,9 @@ label {
   z-index: 45;
   height: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
-  background: rgba(8, 8, 8, 0.98);
-  border-top: 1px solid var(--border-hairline);
+  background: rgba(8, 8, 8, 0.72);
+  backdrop-filter: blur(14px) saturate(1.15);
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
@@ -748,9 +750,9 @@ label {
 }
 
 .a2hs-card {
-  background: rgba(17, 17, 17, 0.86);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(14, 14, 14, 0.6);
+  backdrop-filter: blur(14px) saturate(1.15);
+  border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 16px;
   padding: 18px 16px;
   margin: 0 0 16px;
@@ -758,14 +760,14 @@ label {
 }
 
 .review-notice {
-  background: linear-gradient(155deg, rgba(28, 22, 12, 0.92) 0%, rgba(17, 17, 17, 0.92) 100%);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(240, 207, 123, 0.55);
+  background: linear-gradient(155deg, rgba(30, 23, 12, 0.72) 0%, rgba(14, 14, 14, 0.74) 100%);
+  backdrop-filter: blur(14px) saturate(1.15);
+  border: 1px solid rgba(240, 207, 123, 0.5);
   border-radius: 16px;
   padding: 20px 18px;
   margin: 0 0 16px;
   text-align: center;
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
 }
 
 .review-notice-title {
@@ -1069,7 +1071,7 @@ label {
   height: 100%;
   object-fit: cover;
   opacity: 0;
-  filter: grayscale(52%) contrast(1.12) brightness(0.66);
+  filter: grayscale(16%) saturate(0.95) contrast(1.08) brightness(0.8);
   transition: opacity 1.4s ease-in-out;
   will-change: transform, opacity;
 }
@@ -1111,8 +1113,8 @@ label {
   z-index: 1;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 84% 66% at 50% 42%, rgba(8, 8, 8, 0.22) 0%, rgba(8, 8, 8, 0.56) 68%, rgba(8, 8, 8, 0.86) 100%),
-    linear-gradient(to bottom, rgba(8, 8, 8, 0.48) 0%, rgba(8, 8, 8, 0.14) 38%, rgba(8, 8, 8, 0.68) 78%, #080808 100%);
+    radial-gradient(ellipse 86% 68% at 50% 42%, rgba(8, 8, 8, 0.12) 0%, rgba(8, 8, 8, 0.36) 66%, rgba(8, 8, 8, 0.72) 100%),
+    linear-gradient(to bottom, rgba(8, 8, 8, 0.34) 0%, rgba(8, 8, 8, 0.06) 36%, rgba(8, 8, 8, 0.52) 78%, #080808 100%);
 }
 
 .brut-hero-marquee-wrap {

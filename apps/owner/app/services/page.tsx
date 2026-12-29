@@ -778,7 +778,7 @@ export default function ServicesPage() {
                   setPreview(null);
                 }}
               />
-              <span>Send app notification to opted-in customers (Web Push)</span>
+              <span>Send app notification</span>
             </label>
             <label className="check">
               <input
@@ -789,7 +789,7 @@ export default function ServicesPage() {
                   setPreview(null);
                 }}
               />
-              <span>Also send SMS to opted-in clients (optional)</span>
+              <span>Also send SMS</span>
             </label>
 
             {preview && (

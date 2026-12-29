@@ -141,7 +141,7 @@ export default function CardPage() {
     return (
       <CustomerShell title="CLAIM CARD" showNav={false}>
         <section className="panel">
-          <p className="eyebrow">Legacy Card Detected</p>
+          <p className="eyebrow">Existing Card</p>
           <h1 className="title" style={{ fontSize: 34 }}>
             Claim your <em>account.</em>
           </h1>
@@ -150,7 +150,7 @@ export default function CardPage() {
             badges.
           </p>
           <Link className="button lg" href={`/login?claimToken=${encodeURIComponent(legacyToken)}`}>
-            Claim this card via email OTP
+            Sign in to save this card
           </Link>
         </section>
       </CustomerShell>

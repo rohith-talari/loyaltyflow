@@ -156,7 +156,7 @@ export default function DisplayPage() {
               ← Dashboard
             </Link>
           ) : (
-            <span className="kiosk-chip">Kiosk Mode</span>
+            <span className="kiosk-chip">Display Mode</span>
           )}
           <button type="button" className="kiosk-chip" onClick={toggleFullscreen}>
             Fullscreen

@@ -118,7 +118,7 @@ export default function HomePage() {
 
         <div className="brut-hero-bottom">
           <p className="brut-hero-tagline">Scan once. Collect stamps. Unlock real rewards.</p>
-          <p className="brut-hero-sub">Multi-Salon Loyalty, Menus &amp; Email Updates</p>
+          <p className="brut-hero-sub">Digital Rewards, Menus &amp; VIP Perks</p>
           <div className="brut-hero-ctas">
             <Link href="/login" className="brut-btn-white">
               My Cards Login <span>↗</span>
@@ -136,30 +136,27 @@ export default function HomePage() {
       {/* VALUE PROPOSITION / HOW LOYALTYFLOW WORKS */}
       <section id="about" className="brut-about">
         <h2 className="brut-editorial">
-          Built for salons that want repeat visits without paper punch cards. Customers scan a 60-minute rotating QR
-          with their phone camera—no app install, no staff approval, and every salon&apos;s data stays strictly
-          isolated.
+          Made for salons that reward every visit. Scan once with your phone camera&mdash;no app install, no paper
+          cards, no waiting.
         </h2>
 
         <div className="brut-about-body">
           <p>
-            One verified email gives customers access to <strong style={{ color: "#ffffff" }}>My Cards</strong>—with
-            separate cards, stamps, permanent badges, and service menus per salon. Owners get a full-screen reception QR
-            (or revocable tablet kiosk link), menu photo-to-template conversion via OCR / Gemini Vision, haircut
-            reminders, and Brevo email updates with per-salon one-click unsubscribe.
+            Keep your stamp cards, badges, and service menus together in one simple place. Unlock free treatments
+            automatically and stay in the loop on offers from your favorite salons.
           </p>
           <div className="brut-stats">
             <div>
-              <p className="brut-stat-val">60 Min QR</p>
-              <p className="brut-stat-label">Rotating QR + 20h cooldown</p>
+              <p className="brut-stat-val">Live QR</p>
+              <p className="brut-stat-label">Refreshes every hour</p>
             </div>
             <div>
-              <p className="brut-stat-val">3 Ref = 1</p>
-              <p className="brut-stat-label">Badge per 3 friend visits</p>
+              <p className="brut-stat-val">Referrals</p>
+              <p className="brut-stat-label">Earn bonus stamps</p>
             </div>
             <div>
-              <p className="brut-stat-val">Strict RLS</p>
-              <p className="brut-stat-label">Postgres tenant isolation</p>
+              <p className="brut-stat-val">Private</p>
+              <p className="brut-stat-label">Your data stays yours</p>
             </div>
           </div>
           <a href="#tiers" className="brut-link-arrow">
@@ -227,9 +224,8 @@ export default function HomePage() {
               <p className="brut-tier-sub">8 stamped visits &bull; Default reward cycle</p>
             </div>
             <div className="brut-tier-list" style={{ position: "relative", zIndex: 1, width: "100%" }}>
-              <p>&bull; Matches default 8-stamp reward unlock (customizable 2&ndash;50)</p>
-              <p>&bull; Instant redemption QR code verified by staff</p>
-              <p>&bull; Or unlock the next tier every 3 visited referrals</p>
+              <p>&bull; Instant code to claim in salon</p>
+              <p>&bull; Earn faster by inviting friends</p>
             </div>
           </button>
 
@@ -254,9 +250,9 @@ export default function HomePage() {
               <p className="brut-tier-sub">16 stamped visits &bull; Highest permanent status</p>
             </div>
             <div className="brut-tier-list" style={{ position: "relative", zIndex: 1, width: "100%" }}>
-              <p>&bull; Separate progress, stamps &amp; rewards per salon</p>
-              <p>&bull; Full immutable stamp &amp; consent ledger</p>
-              <p>&bull; Shareable invite link with built-in copy &amp; mobile share</p>
+              <p>&bull; Separate progress &amp; rewards per salon</p>
+              <p>&bull; Complete visit &amp; reward history</p>
+              <p>&bull; Easy invite link to share with friends</p>
             </div>
           </button>
         </div>
@@ -287,29 +283,24 @@ export default function HomePage() {
         <div className="brut-surface-card">
           <div className="brut-quote-head">
             <h3>Why Salons Switch</h3>
-            <span className="brut-quote-tag">Production Architecture</span>
+            <span className="brut-quote-tag">Made For Salons</span>
           </div>
           <p className="brut-quote-text">
-            &ldquo;Paper cards get lost, double scans sneak through, and clients forget when to book back. LoyaltyFlow
-            puts every stamp, menu, reminder, and reward inside one fast mobile browser flow&mdash;backed by PostgreSQL
-            row-level security.&rdquo;
+            &ldquo;Paper cards get lost and guests forget when to return. Everything lives cleanly in their phone
+            browser&mdash;fast, simple, and effortless.&rdquo;
           </p>
           <div className="brut-arch-grid">
             <div>
-              <strong>Menu Photo Import:</strong> Upload a JPG/PNG/WebP menu and convert it with Gemini Vision or
-              Tesseract OCR.
+              <strong>Service Menu:</strong> Upload a menu photo to build your price list in seconds.
             </div>
             <div>
-              <strong>Email Updates &amp; Quota:</strong> Preview counts, salon Reply-To, Brevo HTTPS delivery, and
-              reserved OTP headroom.
+              <strong>Client Updates:</strong> Share offers, birthdays, and visit reminders effortlessly.
             </div>
             <div>
-              <strong>Owner Security:</strong> Email OTP password reset, Remember Me, 10-day re-verification, and
-              revocable kiosk QR links.
+              <strong>Simple Sign-In:</strong> One-time email codes and a dedicated reception QR screen.
             </div>
             <div>
-              <strong>Audit &amp; Reversal:</strong> Voiding a visit reverses dependent rewards, referral bonuses, and
-              unearned badges cleanly.
+              <strong>Clear Records:</strong> Automatic stamp tracking with clean reward history.
             </div>
           </div>
         </div>
@@ -328,19 +319,18 @@ export default function HomePage() {
 
         <form className="brut-surface-card" onSubmit={handleJoinSubmit}>
           <p style={{ margin: 0, fontSize: 14, color: "#a3a3a3", lineHeight: 1.6 }}>
-            Customers normally join by scanning the salon&apos;s counter QR code. Have a salon ID or friend&apos;s
-            referral link? Enter it below to open the live signup page directly.
+            Scan your salon&apos;s counter QR code to join, or enter a salon code below.
           </p>
           <div className="brut-form-grid">
             <div>
               <label htmlFor="salonId" className="brut-form-label">
-                Salon ID
+                Salon Code
               </label>
               <input
                 type="text"
                 id="salonId"
                 className="brut-form-input"
-                placeholder="Paste salon UUID"
+                placeholder="Enter salon code"
                 value={salonId}
                 onChange={(e) => setSalonId(e.target.value)}
                 required
@@ -393,9 +383,6 @@ export default function HomePage() {
             <a href={`${OWNER_BASE_URL}/login`}>Owner Portal</a>
             <a href={`${OWNER_BASE_URL}/signup`}>Register Salon</a>
             <a href={`${OWNER_BASE_URL}/forgot-password`}>Reset Password</a>
-          </div>
-          <div className="brut-footer-util" style={{ color: "#a3a3a3" }}>
-            <a href="https://github.com/rohith-talari/Loyalityflow">GitHub Repository</a>
           </div>
           <p className="brut-footer-copy">© LOYALTYFLOW. ALL RIGHTS RESERVED</p>
         </div>

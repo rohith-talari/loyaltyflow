@@ -81,7 +81,7 @@ export default function AdminSalonsPage() {
       a.remove();
       URL.revokeObjectURL(url);
       await loadCsvMeta(false);
-      setNotice({ kind: "ok", text: "Downloaded registered_salons.csv from database." });
+      setNotice({ kind: "ok", text: "Salons exported." });
     } catch (err) {
       setNotice({ kind: "error", text: (err as Error).message });
     } finally {
@@ -236,11 +236,11 @@ export default function AdminSalonsPage() {
       <div className="panel" style={{ marginBottom: 16 }}>
         <div className="row between" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}>
           <div>
-            <strong style={{ fontSize: 14 }}>Registered Salons CSV (Database)</strong>
+            <strong style={{ fontSize: 14 }}>Salon Export</strong>
             <p className="muted small" style={{ margin: "2px 0 0" }}>
               {csvMeta
-                ? `${csvMeta.row_count} ${csvMeta.row_count === 1 ? "salon" : "salons"} saved (${csvMeta.filename})${csvMeta.updated_at ? ` · Updated ${new Date(csvMeta.updated_at).toLocaleString()}` : ""}.`
-                : "Host-only CSV snapshot stored securely in the database. Auto-updates on every salon registration and edit."}
+                ? `${csvMeta.row_count} ${csvMeta.row_count === 1 ? "salon" : "salons"}${csvMeta.updated_at ? ` · Updated ${new Date(csvMeta.updated_at).toLocaleString()}` : ""}.`
+                : "Download a spreadsheet of all salons."}
             </p>
           </div>
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>

@@ -304,7 +304,7 @@ export default function SettingsPage() {
         ? `${window.location.origin}${res.kiosk_path}`
         : res.kiosk_url;
       setKioskUrlOnce(resolved);
-      setNotice({ kind: "ok", text: "New reception kiosk link generated. Copy it now — it is stored hashed and shown only once." });
+      setNotice({ kind: "ok", text: "Tablet link created. Copy it now — it's only shown once." });
       await load();
     } catch (err) {
       setNotice({ kind: "error", text: (err as Error).message });
@@ -400,8 +400,8 @@ export default function SettingsPage() {
             </label>
             <p className="muted small" style={{ margin: "-8px 0 14px" }}>
               {data.salon.google_review_supported === false
-                ? "Google review links are not enabled yet. Contact support to turn them on."
-                : "Shown equally to every customer after each visit as a voluntary 'Review us on Google' button. No stamps or rewards are ever given for reviews (Google policy)."}
+                ? "Google review links aren't available yet."
+                : "Shown as an optional button after each visit."}
             </p>
             <p className="muted small" style={{ marginTop: 0 }}>
               {data.salon.salon_code && (
@@ -452,7 +452,7 @@ export default function SettingsPage() {
               </label>
             </div>
 
-            <h3>Email campaigns</h3>
+            <h3>Updates &amp; reminders</h3>
             <div className="grid-2">
               <label htmlFor="st-ef">
                 From name
@@ -465,25 +465,25 @@ export default function SettingsPage() {
             </div>
             <label className="check">
               <input type="checkbox" name="birthday_emails_enabled" defaultChecked={data.salon.birthday_emails_enabled} key={`be-${data.salon.id}`} disabled={!isOwner} />
-              <span>Send birthday greetings in Updates inbox &amp; app notifications</span>
+              <span>Birthday greetings</span>
             </label>
             <label className="check">
               <input type="checkbox" name="winback_emails_enabled" defaultChecked={data.salon.winback_emails_enabled} key={`we-${data.salon.id}`} disabled={!isOwner} />
-              <span>Send win-back reminders in Updates inbox &amp; app notifications</span>
+              <span>Come-back reminders</span>
             </label>
             <label className="check">
               <input type="checkbox" name="service_reminders_enabled" defaultChecked={data.salon.service_reminders_enabled} key={`sr-rem-${data.salon.id}`} disabled={!isOwner} />
-              <span>Send haircut &amp; treatment reminders (per service schedule)</span>
+              <span>Haircut &amp; treatment reminders</span>
             </label>
             <label className="check">
               <input type="checkbox" name="push_reminders_enabled" defaultChecked={data.salon.push_reminders_enabled ?? true} key={`pr-${data.salon.id}`} disabled={!isOwner} />
-              <span>Deliver reminders via Web Push to opted-in customers</span>
+              <span>Send app notifications</span>
             </label>
             <label className="check">
               <input type="checkbox" name="sms_reminders_enabled" defaultChecked={data.salon.sms_reminders_enabled} key={`sms-rem-${data.salon.id}`} disabled={!isOwner} />
-              <span>Also send reminders by SMS (optional)</span>
+              <span>Also send SMS reminders</span>
             </label>
-            <h3 style={{ marginTop: 18 }}>Optional visit tracking</h3>
+            <h3 style={{ marginTop: 18 }}>Visit tracking</h3>
             <label className="check">
               <input
                 type="checkbox"
@@ -492,45 +492,33 @@ export default function SettingsPage() {
                 key={`tss-${data.salon.id}`}
                 disabled={!isOwner}
               />
-              <span>Track staff and services after scans (optional, stamps stay automatic, locked once saved)</span>
+              <span>Track stylist &amp; service after each visit</span>
             </label>
             <p className="muted small" style={{ margin: "10px 0 6px" }}>
-              Email is reserved for one-time sign-in codes only ({data.email_stats.provider || "none"}{" "}
-              {data.email_stats.provider_configured ? "ready" : "not set"}).
+              Email is used for sign-in codes only.
             </p>
             {data.push_stats && (
               <div className="row between muted small" style={{ margin: "0 0 6px", flexWrap: "wrap", gap: 6 }}>
                 <span>
-                  Push opt-in: {data.push_stats.opted_in} · {data.push_stats.provider_configured ? "Push ready" : "Push not set"}
+                  Notifications: {data.push_stats.opted_in} subscribers
                 </span>
                 <span>
-                  Monthly push limit: {data.push_stats.used_this_month}/{data.push_stats.monthly_limit} accepted by push service
+                  {data.push_stats.used_this_month}/{data.push_stats.monthly_limit} sent this month
                 </span>
               </div>
             )}
             {data.sms_stats && (
               <div style={{ margin: "0 0 14px" }}>
                 <div className="row between muted small">
-                  <span>SMS opt-in: {data.sms_stats.opted_in}</span>
-                  <span>SMS: {data.sms_stats.provider_configured ? data.sms_stats.provider : "not set"}</span>
+                  <span>SMS: {data.sms_stats.opted_in} subscribers</span>
+                  <span>{data.sms_stats.provider_configured ? "Connected" : "Not set up yet"}</span>
                 </div>
-                {data.sms_stats.daily_limit !== undefined && (
+                {data.sms_stats.provider_configured && data.sms_stats.daily_limit !== undefined && (
                   <div className="row between muted small" style={{ marginTop: 4 }}>
                     <span>
-                      SMS sent today: {data.sms_stats.sent_today ?? 0}/{data.sms_stats.daily_limit}
-                    </span>
-                    <span>
-                      Shared SMS left: {data.sms_stats.global_marketing_remaining ?? 0} ({data.sms_stats.otp_reserved_daily ?? 0} OTP reserved)
+                      Sent today: {data.sms_stats.sent_today ?? 0}/{data.sms_stats.daily_limit}
                     </span>
                   </div>
-                )}
-                <p className="muted small" style={{ margin: "4px 0 0" }}>
-                  Daily email and SMS quotas are set per salon by the platform host.
-                </p>
-                {!data.sms_stats.provider_configured && (
-                  <p className="small" style={{ color: "var(--danger-text)", margin: "4px 0 0" }}>
-                    SMS reminders are not set up yet. Contact support to connect an SMS sender.
-                  </p>
                 )}
               </div>
             )}
@@ -538,9 +526,9 @@ export default function SettingsPage() {
           </form>
 
           <section className="panel">
-            <h2 style={{ marginTop: 0 }}>Reception tablet kiosk link</h2>
+            <h2 style={{ marginTop: 0 }}>Reception tablet link</h2>
             <p className="muted small" style={{ marginTop: 0 }}>
-              Open your rotating QR on a reception tablet without logging in. This link can only view this salon&apos;s QR and is stored hashed.
+              Open your live QR on a reception tablet without signing in.
             </p>
             <p className="small" style={{ margin: "0 0 10px" }}>
               Status:{" "}
@@ -592,7 +580,7 @@ export default function SettingsPage() {
               </Link>
             </div>
             <p className="muted small" style={{ marginTop: 0 }}>
-              Stylists and staff shown when recording optional visit details. No email or password needed. Solo owner? Just add yourself — you will be preselected automatically.
+              Add stylists to tag visits. No login needed.
             </p>
             {serviceStaff.length === 0 && (
               <p className="muted small" style={{ margin: "0 0 10px" }}>

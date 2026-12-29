@@ -289,9 +289,9 @@ export default function FeedPage() {
       {voidTarget && (
         <div className="modal-backdrop">
           <form className="modal" onSubmit={confirmVoid}>
-            <p className="eyebrow">Audit Action</p>
+            <p className="eyebrow">Remove Stamp</p>
             <h2 style={{ marginTop: 0 }}>Void stamp for {voidTarget.customer_name}?</h2>
-            <p className="muted small">Reverses dependent rewards, badges, and referral bonus, and writes an audit log.</p>
+            <p className="muted small">Any reward or bonus earned from this visit will be reversed.</p>
             <label htmlFor="v-reason">
               Reason (required)
               <input
