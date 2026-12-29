@@ -27,7 +27,7 @@ class SalonSettings(db.Model):
     id = db.Column(db.String(16), primary_key=True, default="salon")
     salon_name = db.Column(db.String(160), nullable=True)
     salon_slug = db.Column(db.String(80), nullable=True)
-    is_suspended = db.Column(db.Boolean, nullable=False, default=False)
+    is_suspended = db.Column(db.Boolean, nullable=False, default=False, server_default=text("false"))
     suspended_reason = db.Column(db.String(255), nullable=True)
     suspended_at = db.Column(UTCDateTime(), nullable=True)
     suspended_by = db.Column(db.String(120), nullable=True)

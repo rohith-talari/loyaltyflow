@@ -110,6 +110,7 @@ def create_app(config_override: dict | None = None, *, redis_client=None) -> Fla
     from .admin_bridge import admin_bridge
     from .auth import auth
     from .cli import cli_bp
+    from .cron import cron
     from .customer_auth import customer_auth
     from .growth import growth
     from .menu import menu
@@ -128,6 +129,7 @@ def create_app(config_override: dict | None = None, *, redis_client=None) -> Fla
     app.register_blueprint(tracking)
     app.register_blueprint(admin_bridge)
     app.register_blueprint(cli_bp)
+    app.register_blueprint(cron)
 
     app.extensions["celery"] = make_celery(app)
 
@@ -145,26 +147,34 @@ def create_app(config_override: dict | None = None, *, redis_client=None) -> Fla
             return None
         identity = get_salon_identity()
         if path.startswith("/api/"):
-            return (
-                jsonify(
-                    {
-                        "error": state["reason"] or f"{identity['salon_name']} is temporarily unavailable for maintenance.",
-                        "code": "salon_suspended",
-                        "suspended": True,
-                        "salon_name": identity["salon_name"],
-                        "salon_slug": identity["salon_slug"],
-                    }
+            resp = jsonify(
+                {
+                    "error": state["reason"] or f"{identity['salon_name']} is temporarily unavailable for maintenance.",
+                    "code": "salon_suspended",
+                    "suspended": True,
+                    "salon_name": identity["salon_name"],
+                    "salon_slug": identity["salon_slug"],
+                }
+            )
+            resp.status_code = 503
+            resp.headers["Retry-After"] = "300"
+            resp.headers["Cache-Control"] = "no-store, max-age=0"
+            resp.headers["X-Maintenance-Mode"] = "1"
+            return resp
+        resp = app.make_response(
+            (
+                render_template(
+                    "maintenance.html",
+                    salon_name=identity["salon_name"],
+                    reason=state["reason"],
                 ),
                 503,
             )
-        return (
-            render_template(
-                "maintenance.html",
-                salon_name=identity["salon_name"],
-                reason=state["reason"],
-            ),
-            503,
         )
+        resp.headers["Retry-After"] = "300"
+        resp.headers["Cache-Control"] = "no-store, max-age=0"
+        resp.headers["X-Maintenance-Mode"] = "1"
+        return resp
 
     @app.get("/")
     def index():

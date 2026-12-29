@@ -134,6 +134,16 @@ def test_admin_bridge_health_and_stats_accuracy(client, seeded_salon):
     assert s["last_activity_at"] is not None
 
 
+def test_fresh_db_defaults_to_active_not_suspended(client):
+    # No salon_settings row created yet -> must safely default to active (suspended=False).
+    status_res = client.get("/api/public/status")
+    assert status_res.status_code == 200
+    assert status_res.get_json()["suspended"] is False
+    h_res = client.get("/internal/admin/health", headers=_admin_headers())
+    assert h_res.status_code == 200
+    assert h_res.get_json()["suspended"] is False
+
+
 def test_suspend_toggles_maintenance_screen_and_503_api(app, client, seeded_salon):
     salon, _program, _owner = seeded_salon
     # Before suspension: public API returns 200
@@ -148,14 +158,19 @@ def test_suspend_toggles_maintenance_screen_and_503_api(app, client, seeded_salo
     assert res.status_code == 200
     assert res.get_json()["suspended"] is True
 
-    # API returns 503 JSON with salon_suspended code
+    # API returns 503 JSON with salon_suspended code and non-cacheable retry headers
     api_res = client.get(f"/api/salons/{salon.id}/public")
     assert api_res.status_code == 503
     assert api_res.get_json()["code"] == "salon_suspended"
+    assert api_res.headers.get("Retry-After") == "300"
+    assert "no-store" in (api_res.headers.get("Cache-Control") or "")
+    assert api_res.headers.get("X-Maintenance-Mode") == "1"
 
-    # Browser root renders HTML maintenance page with 503
+    # Browser root renders HTML maintenance page with 503 and non-cacheable retry headers
     html_res = client.get("/")
     assert html_res.status_code == 503
+    assert html_res.headers.get("Retry-After") == "300"
+    assert "no-store" in (html_res.headers.get("Cache-Control") or "")
     assert b"Maintenance Mode" in html_res.data
     assert b"Scheduled DB check" in html_res.data
 
