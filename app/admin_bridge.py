@@ -22,13 +22,33 @@ from sqlalchemy import func, text
 
 from .audit import record_audit
 from .extensions import db
-from .models import AuditLog, Customer, Reward, Salon, SalonSettings, StampLedger, Visit, utcnow
+from .models import AuditLog, Customer, Reward, Salon, SalonSettings, Staff, StampLedger, Visit, utcnow
 from .suspension import get_or_create_settings, get_salon_identity, get_suspension_state, set_salon_suspended
 
 admin_bridge = Blueprint("admin_bridge", __name__, url_prefix="/internal/admin")
 
 MIN_SECRET_LENGTH = 32
 MAX_GRACE_SECONDS = 86400  # 24h max transition window
+PROFILE_AUDIT_EVENTS = (
+    "salon.settings_updated",
+    "program.updated",
+    "salon.kiosk_link_generated",
+    "salon.kiosk_link_revoked",
+)
+
+
+def _redact_metadata(meta: dict | None) -> dict:
+    if not isinstance(meta, dict):
+        return {}
+    out = {}
+    for k, v in meta.items():
+        low = str(k).lower()
+        out[str(k)] = (
+            "[REDACTED]"
+            if ("secret" in low or "password" in low or "token" in low or "key" in low)
+            else v
+        )
+    return out
 
 
 def _sha256_hex(value: str) -> str:
@@ -324,5 +344,58 @@ def bridge_rotate_secret():
             "rotated_at": now.isoformat(),
             "grace_seconds": grace_seconds,
             "previous_secret_valid_until": grace_until.isoformat() if grace_until else None,
+        }
+    )
+
+
+@admin_bridge.get("/audit-logs")
+@require_admin_bridge
+def bridge_audit_logs():
+    """Return recent salon profile/settings/program audit events for the central Admin portal."""
+    identity = get_salon_identity()
+    try:
+        limit = max(1, min(200, int(request.args.get("limit", "100"))))
+    except (TypeError, ValueError):
+        limit = 100
+
+    since_raw = str(request.args.get("since") or "").strip()
+    q = AuditLog.query.filter(AuditLog.event_type.in_(PROFILE_AUDIT_EVENTS))
+    if since_raw:
+        try:
+            since_dt = datetime.fromisoformat(since_raw.replace("Z", "+00:00"))
+            if since_dt.tzinfo is None:
+                since_dt = since_dt.replace(tzinfo=timezone.utc)
+            q = q.filter(AuditLog.created_at >= since_dt)
+        except ValueError:
+            return jsonify({"error": "Invalid 'since' timestamp"}), 400
+
+    rows = q.order_by(AuditLog.created_at.desc()).limit(limit).all()
+    staff_ids = {r.actor_staff_id for r in rows if r.actor_staff_id}
+    staff_emails = (
+        {s.id: s.email for s in Staff.query.filter(Staff.id.in_(staff_ids)).all()}
+        if staff_ids
+        else {}
+    )
+    items = [
+        {
+            "id": str(r.id),
+            "event_type": r.event_type,
+            "actor": staff_emails.get(r.actor_staff_id) or r.actor_type or "owner",
+            "actor_type": r.actor_type,
+            "entity_type": r.entity_type,
+            "metadata": _redact_metadata(r.metadata_json),
+            "created_at": (
+                r.created_at.replace(tzinfo=timezone.utc).isoformat()
+                if r.created_at.tzinfo is None
+                else r.created_at.isoformat()
+            ),
+        }
+        for r in rows
+    ]
+    return jsonify(
+        {
+            "salon_name": identity["salon_name"],
+            "salon_slug": identity["salon_slug"],
+            "items": items,
         }
     )

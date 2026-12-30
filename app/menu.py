@@ -612,6 +612,9 @@ def preview_salon_update(salon_id):
     )
     push_used = salon_push_used_month(sid)
     sms_quota = get_sms_quota_snapshot(current_app.config)
+    from .email_provider import get_quota_snapshot as get_email_quota_snapshot
+
+    email_quota = get_email_quota_snapshot(current_app.config)
     sms_sent_today = salon_marketing_sms_sent_today(sid)
     sms_daily_limit = int(salon.daily_sms_limit if salon.daily_sms_limit is not None else 50)
     salon_code = format_salon_code(salon.id)
@@ -629,6 +632,9 @@ def preview_salon_update(salon_id):
         {
             "salon_code": salon_code,
             "email_codes_only": True,
+            "email_daily_limit": email_quota["daily_cap"],
+            "email_sent_today": email_quota["transactional_sent"] + email_quota["marketing_sent"],
+            "email_remaining_today": email_quota["transactional_remaining"],
             "send_email": False,
             "send_push": send_push,
             "inbox_recipients": active_members,

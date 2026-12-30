@@ -73,6 +73,9 @@ type UpdatePreview = {
   push_monthly_limit: number;
   push_used_this_month: number;
   push_remaining_this_month: number;
+  email_daily_limit?: number;
+  email_sent_today?: number;
+  email_remaining_today?: number;
   push_provider: { configured: boolean; public_key: string | null };
   notification_preview: { title: string; body: string };
   sms_preview?: string | null;
@@ -327,7 +330,7 @@ export default function ServicesPage() {
       setUpdateTitle("");
       setUpdateBody("");
       setPreview(null);
-      const deferredMsg = res.delivery.deferred ? `, ${res.delivery.deferred} queued for monthly limit` : "";
+      const deferredMsg = res.delivery.deferred ? `, ${res.delivery.deferred} queued for monthly push limit` : "";
       const pushWarn =
         sendPush && res.push_provider && !res.push_provider.configured
           ? " (Live push alerts aren't active yet, so customers will see this in their Updates inbox.)"
@@ -806,9 +809,14 @@ export default function ServicesPage() {
                 <p className="muted small" style={{ margin: "0 0 4px" }}>
                   Inbox recipients: <strong>{preview.inbox_recipients}</strong> · Push-opted-in: <strong>{preview.push_recipients}</strong> ({preview.push_active_devices} device(s)) · Unsubscribed / not enabled: <strong>{preview.push_unsubscribed_customers}</strong>
                 </p>
-                <p className="muted small" style={{ margin: 0 }}>
-                  Monthly notification limit: <strong>{preview.push_remaining_this_month}/{preview.push_monthly_limit}</strong> left ({preview.push_used_this_month} accepted by push service this month).
+                <p className="muted small" style={{ margin: "0 0 4px" }}>
+                  App push notifications limit: <strong>{preview.push_remaining_this_month}/{preview.push_monthly_limit}</strong> left this month ({preview.push_used_this_month} sent).
                 </p>
+                {preview.email_daily_limit !== undefined && (
+                  <p className="muted small" style={{ margin: 0 }}>
+                    Email quota (sign-in codes only): <strong>{preview.email_remaining_today ?? preview.email_daily_limit}/{preview.email_daily_limit}</strong> left today ({preview.email_sent_today ?? 0} sent today).
+                  </p>
+                )}
                 {!preview.push_provider.configured && sendPush && (
                   <p className="small" style={{ color: "var(--accent-amber)", margin: "8px 0 0" }}>
                     Live push alerts aren&apos;t configured on the server yet — this will still appear in customers&apos; Updates inbox.

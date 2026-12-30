@@ -394,3 +394,36 @@ def test_forgot_password_and_login_specific_errors(client, seeded_salon, monkeyp
     )
     assert bad_pass.status_code == 401
     assert "password" in bad_pass.get_json()["error"].lower()
+
+
+def test_admin_bridge_audit_logs_returns_profile_changes(client, seeded_salon):
+    salon, _program, owner = seeded_salon
+    log = AuditLog(
+        salon_id=salon.id,
+        actor_staff_id=owner.id,
+        actor_type="staff",
+        event_type="salon.settings_updated",
+        entity_type="salon",
+        metadata_json={"name": "Sharp Studio Updated", "api_token": "should-redact"},
+    )
+    unrelated = AuditLog(
+        salon_id=salon.id,
+        actor_type="customer",
+        event_type="visit.stamped",
+        entity_type="visit",
+        metadata_json={},
+    )
+    db.session.add_all([log, unrelated])
+    db.session.commit()
+
+    # Unauthenticated blocked
+    assert client.get("/internal/admin/audit-logs").status_code == 401
+
+    res = client.get("/internal/admin/audit-logs", headers=_admin_headers())
+    assert res.status_code == 200
+    items = res.get_json()["items"]
+    assert len(items) == 1
+    assert items[0]["event_type"] == "salon.settings_updated"
+    assert items[0]["actor"] == owner.email
+    assert items[0]["metadata"]["name"] == "Sharp Studio Updated"
+    assert items[0]["metadata"]["api_token"] == "[REDACTED]"

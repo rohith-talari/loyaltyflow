@@ -495,7 +495,7 @@ export default function SettingsPage() {
               <span>Track stylist &amp; service after each visit</span>
             </label>
             <p className="muted small" style={{ margin: "10px 0 6px" }}>
-              Email is used for sign-in codes only.
+              Email quota (sign-in codes only): {data.email_stats.otp_reserved_daily ?? 300}/day.
             </p>
             {data.push_stats && (
               <div className="row between muted small" style={{ margin: "0 0 6px", flexWrap: "wrap", gap: 6 }}>
