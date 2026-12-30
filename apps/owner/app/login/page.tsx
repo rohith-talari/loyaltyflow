@@ -69,12 +69,20 @@ export default function LoginPage() {
       {error && (
         <div className="toast error" role="alert">
           <p style={{ margin: 0 }}>{error}</p>
-          <p style={{ margin: "6px 0 0" }} className="small">
-            Not registered yet?{" "}
-            <Link href="/signup" className="inline-link" style={{ textDecoration: "underline" }}>
-              Create a salon account →
-            </Link>
-          </p>
+          {error.toLowerCase().includes("password") ? (
+            <p style={{ margin: "6px 0 0" }} className="small">
+              <Link href="/forgot-password" className="inline-link" style={{ textDecoration: "underline" }}>
+                Reset your password →
+              </Link>
+            </p>
+          ) : (
+            <p style={{ margin: "6px 0 0" }} className="small">
+              Not registered yet?{" "}
+              <Link href="/signup" className="inline-link" style={{ textDecoration: "underline" }}>
+                Create a salon account →
+              </Link>
+            </p>
+          )}
         </div>
       )}
 

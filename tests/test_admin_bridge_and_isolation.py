@@ -351,3 +351,46 @@ def test_host_admin_origin_cors_is_strict_and_exact():
     finally:
         if os.path.exists(temp_file):
             os.remove(temp_file)
+
+
+def test_forgot_password_and_login_specific_errors(client, seeded_salon, monkeypatch):
+    import app.auth as auth_mod
+
+    sent = []
+    monkeypatch.setattr(auth_mod, "send_otp_email", lambda **kwargs: sent.append(kwargs) or True)
+
+    _salon, _program, owner = seeded_salon
+
+    # Unregistered email -> 404, no email sent
+    unreg = client.post(
+        "/api/auth/password/forgot/request-code",
+        json={"email": "nobody@example.com"},
+    )
+    assert unreg.status_code == 404
+    assert "not registered" in unreg.get_json()["error"].lower()
+    assert sent == []
+
+    # Registered salon owner email -> 200, code sent
+    reg = client.post(
+        "/api/auth/password/forgot/request-code",
+        json={"email": owner.email},
+    )
+    assert reg.status_code == 200
+    assert reg.get_json()["status"] == "code_sent"
+    assert len(sent) == 1
+    assert sent[0]["to"] == owner.email
+
+    # Login: wrong email vs wrong password clearly distinguished
+    bad_email = client.post(
+        "/api/auth/login",
+        json={"email": "nobody@example.com", "password": "SomeLongPassword123!"},
+    )
+    assert bad_email.status_code == 401
+    assert "email" in bad_email.get_json()["error"].lower()
+
+    bad_pass = client.post(
+        "/api/auth/login",
+        json={"email": owner.email, "password": "WrongPassword123!"},
+    )
+    assert bad_pass.status_code == 401
+    assert "password" in bad_pass.get_json()["error"].lower()

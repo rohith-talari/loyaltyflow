@@ -34,7 +34,7 @@ export default function ForgotPasswordPage() {
       setCooldown(res.resend_after_seconds || 60);
       setNotice({
         kind: "ok",
-        text: `If an account exists for ${res.email_masked}, we sent a 6-digit reset code.`,
+        text: `We sent a 6-digit reset code to ${res.email_masked}.`,
       });
     } catch (err) {
       setNotice({ kind: "error", text: (err as Error).message });

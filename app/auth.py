@@ -870,65 +870,69 @@ def owner_password_forgot_request_code():
     ok, _, _ = check_rate_limit(f"owner_pw_reset_req:{email}", limit=5, window_seconds=900)
     if not ok:
         return fail("Too many reset requests. Try again in 15 minutes.", 429)
-    redis_client.set(resend_key, "1", ex=resend_secs)
 
     login_info = lookup_staff_login(email)
-    if login_info and login_info["is_active"] and login_info["salon_id"] is not None:
-        salon_id = login_info["salon_id"]
-        staff_id = login_info["staff_id"]
-        set_tenant_context(salon_id)
-        salon = db.session.get(Salon, salon_id)
-        if salon and salon.is_active:
-            now = utcnow()
-            OwnerEmailCode.query.filter(
-                OwnerEmailCode.salon_id == salon.id,
-                OwnerEmailCode.staff_id == staff_id,
-                OwnerEmailCode.consumed_at.is_(None),
-            ).update({"consumed_at": now}, synchronize_session=False)
-            code = new_otp_code(6)
-            db.session.add(
-                OwnerEmailCode(
-                    salon_id=salon.id,
-                    staff_id=staff_id,
-                    email=email,
-                    # Domain-separated hash prevents cross-purpose replay with salon email verification codes.
-                    code_hash=otp_hash(f"reset:{code}", current_app.config["SECRET_KEY"]),
-                    attempts=0,
-                    expires_at=now + timedelta(seconds=ttl),
-                    created_at=now,
-                )
-            )
-            record_audit(
-                "auth.password_reset.requested",
-                salon_id=salon.id,
-                actor_staff_id=staff_id,
-                actor_type="staff",
-                entity_type="staff",
-                entity_id=staff_id,
-                metadata={"email_masked": _mask_email(email)},
-            )
-            db.session.commit()
-            delivered = send_otp_email(
-                to=email,
-                code=code,
-                salon_name=salon.name,
-                purpose="reset_password",
-                ttl_minutes=max(1, ttl // 60),
-                reply_to=salon.reply_to_email or salon.email,
-                salon_code=__import__("app.security", fromlist=["format_salon_code"]).format_salon_code(salon.id),
-            )
-            if not delivered:
-                from .tasks import get_last_otp_error
+    if not login_info or not login_info["is_active"] or login_info["salon_id"] is None:
+        return fail("This email is not registered with any salon account.", 404)
 
-                err_code, err_detail = get_last_otp_error()
-                if err_code == "quota_exhausted":
-                    return fail("Daily email limit reached. Please wait and try again later.", 429)
-                if err_code == "email_send_failed":
-                    return fail(
-                        f"Could not send reset email right now ({err_detail}). Please try again shortly.",
-                        502,
-                    )
-                return fail("Verification emails can't be sent right now. Please try again shortly or contact support.", 503)
+    salon_id = login_info["salon_id"]
+    staff_id = login_info["staff_id"]
+    set_tenant_context(salon_id)
+    salon = db.session.get(Salon, salon_id)
+    if not salon or not salon.is_active:
+        return fail("This email is not registered with any active salon account.", 404)
+
+    redis_client.set(resend_key, "1", ex=resend_secs)
+    now = utcnow()
+    OwnerEmailCode.query.filter(
+        OwnerEmailCode.salon_id == salon.id,
+        OwnerEmailCode.staff_id == staff_id,
+        OwnerEmailCode.consumed_at.is_(None),
+    ).update({"consumed_at": now}, synchronize_session=False)
+    code = new_otp_code(6)
+    db.session.add(
+        OwnerEmailCode(
+            salon_id=salon.id,
+            staff_id=staff_id,
+            email=email,
+            # Domain-separated hash prevents cross-purpose replay with salon email verification codes.
+            code_hash=otp_hash(f"reset:{code}", current_app.config["SECRET_KEY"]),
+            attempts=0,
+            expires_at=now + timedelta(seconds=ttl),
+            created_at=now,
+        )
+    )
+    record_audit(
+        "auth.password_reset.requested",
+        salon_id=salon.id,
+        actor_staff_id=staff_id,
+        actor_type="staff",
+        entity_type="staff",
+        entity_id=staff_id,
+        metadata={"email_masked": _mask_email(email)},
+    )
+    db.session.commit()
+    delivered = send_otp_email(
+        to=email,
+        code=code,
+        salon_name=salon.name,
+        purpose="reset_password",
+        ttl_minutes=max(1, ttl // 60),
+        reply_to=salon.reply_to_email or salon.email,
+        salon_code=__import__("app.security", fromlist=["format_salon_code"]).format_salon_code(salon.id),
+    )
+    if not delivered:
+        from .tasks import get_last_otp_error
+
+        err_code, err_detail = get_last_otp_error()
+        if err_code == "quota_exhausted":
+            return fail("Daily email limit reached. Please wait and try again later.", 429)
+        if err_code == "email_send_failed":
+            return fail(
+                f"Could not send reset email right now ({err_detail}). Please try again shortly.",
+                502,
+            )
+        return fail("Verification emails can't be sent right now. Please try again shortly or contact support.", 503)
 
     return jsonify(
         {
@@ -1033,30 +1037,54 @@ def login():
             return fail("Too many failed attempts. Try again in 15 minutes.", 429)
 
     login_info = lookup_staff_login(email) if email else None
-    valid, needs_rehash = (
-        verify_password(login_info["password_hash"], password)
-        if (login_info and login_info["is_active"])
-        else (False, False)
-    )
-
-    if not valid or not login_info:
+    if not login_info:
         if email:
             pipe = redis_client.pipeline()
             pipe.incr(lock_key)
             pipe.expire(lock_key, 900)
             pipe.execute()
-        fail_salon_id = login_info["salon_id"] if login_info else None
+        record_audit(
+            "auth.login.failed",
+            actor_type="staff",
+            metadata={"email": email, "reason": "email_not_found"},
+        )
+        db.session.commit()
+        return fail("No account found with this email address.", 401)
+
+    if not login_info["is_active"]:
+        fail_salon_id = login_info["salon_id"]
         if fail_salon_id is not None:
             set_tenant_context(fail_salon_id)
         record_audit(
             "auth.login.failed",
             salon_id=fail_salon_id,
-            actor_staff_id=login_info["staff_id"] if login_info else None,
+            actor_staff_id=login_info["staff_id"],
             actor_type="staff",
-            metadata={"email": email, "reason": "invalid_credentials"},
+            metadata={"email": email, "reason": "account_inactive"},
         )
         db.session.commit()
-        return fail("Email or password is incorrect", 401)
+        return fail("This account has been deactivated.", 401)
+
+    valid, needs_rehash = verify_password(login_info["password_hash"], password)
+
+    if not valid:
+        if email:
+            pipe = redis_client.pipeline()
+            pipe.incr(lock_key)
+            pipe.expire(lock_key, 900)
+            pipe.execute()
+        fail_salon_id = login_info["salon_id"]
+        if fail_salon_id is not None:
+            set_tenant_context(fail_salon_id)
+        record_audit(
+            "auth.login.failed",
+            salon_id=fail_salon_id,
+            actor_staff_id=login_info["staff_id"],
+            actor_type="staff",
+            metadata={"email": email, "reason": "invalid_password"},
+        )
+        db.session.commit()
+        return fail("Incorrect password. Please try again.", 401)
 
     staff_id = login_info["staff_id"]
     if login_info["salon_id"] is not None:
